@@ -40,13 +40,20 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
     getSessionToken()
   ]);
 
-  // The same design in its other colours. Matched across the whole catalogue
-  // rather than this category, since nothing stops a shop from filing two
-  // colours of one piece differently.
+  // The same design in its other colours: pieces that share this one's colour
+  // group, and are the same kind of piece. The kind is checked because a group
+  // is only a word the shop typed — if it is ever reused for another design, a
+  // ring must not turn up as a colour of an earring. The admin panel warns the
+  // shop when it is about to join two kinds, so a real colour is never lost to
+  // this.
   const group = product.colourGroup?.trim().toLowerCase() ?? "";
+  const sameKind = (item: { category: string; subcategory: string | null }) =>
+    item.category === product.category &&
+    (item.subcategory ?? "").trim().toLowerCase() ===
+      (product.subcategory ?? "").trim().toLowerCase();
   const colourOptions = group
     ? catalogue
-        .filter((item) => (item.colourGroup ?? "").trim().toLowerCase() === group)
+        .filter((item) => (item.colourGroup ?? "").trim().toLowerCase() === group && sameKind(item))
         .sort((a, b) => (a.colourName ?? "").localeCompare(b.colourName ?? ""))
     : [];
   // Earrings beside earrings. The category alone was too broad: a pair of

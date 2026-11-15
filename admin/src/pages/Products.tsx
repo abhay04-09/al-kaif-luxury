@@ -164,6 +164,21 @@ function SkeletonRow() {
 }
 
 /** Renders the live catalogue, or the archive when `archived` is set. */
+/** Words that name a colour or a shade. A group is a design, never a colour. */
+const COLOUR_WORDS = new Set([
+  'gold', 'golden', 'silver', 'rose', 'antique', 'platinum', 'copper', 'bronze', 'black', 'white', 'pearl', 'cream',
+  'ivory', 'beige', 'red', 'ruby', 'maroon', 'wine', 'burgundy', 'pink', 'rani', 'magenta', 'peach', 'coral',
+  'salmon', 'orange', 'rust', 'yellow', 'mustard', 'lemon', 'green', 'emerald', 'mint', 'olive', 'teal',
+  'turquoise', 'blue', 'sky', 'navy', 'purple', 'violet', 'lavender', 'lilac', 'brown', 'grey', 'gray',
+  'multi', 'colour', 'color', 'pastel', 'light', 'dark', 'deep', 'royal', 'baby', 'pale', 'soft',
+]);
+
+/** True when a group name is only colour words, e.g. "silver" or "light green". */
+const looksLikeAColour = (group: string): boolean => {
+  const words = group.toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  return words.length > 0 && words.every(w => COLOUR_WORDS.has(w));
+};
+
 /**
  * The name for another colour of a piece.
  *
@@ -214,10 +229,6 @@ export const ProductsPage: React.FC<{ archived?: boolean }> = ({ archived = fals
   // again and hoping it matches. A group spelled two ways is two groups.
   const colourNames = useMemo(
     () => [...new Set(products.map(p => (p.colourName ?? '').trim()).filter(Boolean))].sort(),
-    [products]
-  );
-  const colourGroups = useMemo(
-    () => [...new Set(products.map(p => (p.colourGroup ?? '').trim()).filter(Boolean))].sort(),
     [products]
   );
 
@@ -356,6 +367,19 @@ export const ProductsPage: React.FC<{ archived?: boolean }> = ({ archived = fals
     return products.filter(x => (x.colourGroup ?? '').trim().toLowerCase() === key);
   }, [products, form.colourGroup, editing]);
 
+  /** Takes a piece out of its colour group, so it no longer appears as a colour of the others. */
+  const unlink = async (other: Product) => {
+    if (!window.confirm(`Take "${other.name}" out of this colour group? It will stop showing as a colour of the others, and they will stop showing as colours of it.`)) return;
+    try {
+      await apiJson(`/api/products/${other.id}`, { method: 'PUT', body: JSON.stringify({ colourGroup: '' }) });
+      if (editing && other.id === editing.id) setForm(f => ({ ...f, colourGroup: '' }));
+      await refresh();
+      toast.success('Taken out of the group');
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not unlink');
+    }
+  };
+
   const jumpTo = (other: Product) => {
     const unchanged =
       editing &&
@@ -445,6 +469,33 @@ export const ProductsPage: React.FC<{ archived?: boolean }> = ({ archived = fals
       toast.error(`Add a photograph of the ${form.colourName || 'new'} colour first, or the website would show a blank picture.`);
       return;
     }
+
+    // Joining a colour group is the one thing here that can quietly put the
+    // wrong pieces on a product page, so it is checked when it changes.
+    const group = (form.colourGroup ?? '').trim().toLowerCase();
+    const wasGroup = (editing?.colourGroup ?? '').trim().toLowerCase();
+    if (group && group !== wasGroup) {
+      if (looksLikeAColour(group) && !window.confirm(
+        `"${form.colourGroup}" is a colour, not the name of a design.\n\n` +
+        `Every piece anyone puts in a group called "${form.colourGroup}" will be shown as a colour of this one. ` +
+        `To add a colour properly, save this piece and use "Add another colour" — it names the group for you.\n\n` +
+        `Save with this group name anyway?`
+      )) return;
+
+      const mates = products.filter(
+        x => x.id !== editing?.id && (x.colourGroup ?? '').trim().toLowerCase() === group
+      );
+      const differ = mates.filter(
+        x => x.category !== form.category || (x.subcategory ?? '') !== (form.subcategory ?? '')
+      );
+      if (differ.length > 0 && !window.confirm(
+        `The group "${form.colourGroup}" already holds ${mates.length} piece${mates.length === 1 ? '' : 's'}, ` +
+        `${differ.length} of them a different kind of piece (for example "${differ[0].name}").\n\n` +
+        `Joining would show them as colours of each other, and the website only links colours of the same kind of piece, ` +
+        `so this link would not appear.\n\nSave anyway?`
+      )) return;
+    }
+
     setIsSaving(true);
     try {
       if (editing) {
@@ -1131,18 +1182,15 @@ export const ProductsPage: React.FC<{ archived?: boolean }> = ({ archived = fals
                   <label className="text-[#996515] block mb-1">COLOUR GROUP</label>
                   <input
                     type="text"
-                    list="colour-groups"
                     value={form.colourGroup ?? ''}
                     onChange={e => setForm(f => ({ ...f, colourGroup: e.target.value }))}
                     placeholder="butterfly stud"
                     className="w-full bg-[#FBF9F5] border border-[#EAE5D9] p-2.5 rounded-xs focus:border-[#B8860B] focus:outline-none"
                   />
-                  <datalist id="colour-groups">
-                    {colourGroups.map(g => <option key={g} value={g} />)}
-                  </datalist>
                   <p className="mt-1.5 text-[10px] text-[#6B7280]">
-                    Made for you when you use "Add another colour" below. Only type here to join
-                    pieces together by hand.
+                    Made for you when you use "Add another colour" below, so leave this alone. It names the
+                    design, never a colour — typing "Silver" here would join this piece to every other piece
+                    in a group called Silver.
                   </p>
                 </div>
               </div>
@@ -1164,16 +1212,25 @@ export const ProductsPage: React.FC<{ archived?: boolean }> = ({ archived = fals
                       <ul className="divide-y divide-[#EAE5D9] border border-[#EAE5D9] rounded-xs bg-white">
                         {siblings.map(x => (
                           <li key={x.id} className="flex items-center gap-3 p-2.5">
-                            <span
-                              className="w-5 h-5 rounded-full border border-[#EAE5D9] shrink-0"
-                              style={{ background: x.colourHex || '#B9B2A4' }}
+                            <img
+                              src={x.image}
+                              alt=""
+                              loading="lazy"
+                              className="w-10 h-10 object-cover rounded-xs border border-[#EAE5D9] shrink-0"
                             />
-                            <span className="flex-1 min-w-0 truncate">
-                              {x.colourName || '(no colour name)'}
-                              <span className="text-[#6B7280]"> · ₹{Math.round(x.priceINR).toLocaleString('en-IN')}</span>
-                              {!x.inStock || x.stockQuantity === 0 ? (
-                                <span className="text-red-700"> · sold out</span>
-                              ) : null}
+                            <span className="flex-1 min-w-0">
+                              <span className="block truncate">
+                                <span
+                                  className="inline-block w-3 h-3 mr-1.5 align-middle rounded-full border border-[#EAE5D9]"
+                                  style={{ background: x.colourHex || '#B9B2A4' }}
+                                />
+                                {x.colourName || '(no colour name)'}
+                                <span className="text-[#6B7280]"> · ₹{Math.round(x.priceINR).toLocaleString('en-IN')}</span>
+                                {!x.inStock || x.stockQuantity === 0 ? (
+                                  <span className="text-red-700"> · sold out</span>
+                                ) : null}
+                              </span>
+                              <span className="block truncate text-[10px] text-[#6B7280]">{x.name}</span>
                             </span>
                             {x.id === editing.id ? (
                               <span className="text-[10px] uppercase tracking-wider text-[#996515]">This one</span>
@@ -1186,6 +1243,14 @@ export const ProductsPage: React.FC<{ archived?: boolean }> = ({ archived = fals
                                 Edit
                               </button>
                             )}
+                            <button
+                              type="button"
+                              onClick={() => unlink(x)}
+                              title="Take this piece out of the group"
+                              className="text-[10px] uppercase tracking-wider text-red-700 hover:text-red-900 underline"
+                            >
+                              Unlink
+                            </button>
                           </li>
                         ))}
                       </ul>
