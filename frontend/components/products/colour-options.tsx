@@ -1,4 +1,5 @@
-import Link from "next/link";
+"use client";
+
 import type { Product } from "@/types/product";
 
 /**
@@ -108,9 +109,12 @@ function swatchFor(name: string, chosen?: string | null): string {
 export function ColourOptions({
   current,
   options,
+  onSelect,
 }: {
   current: Product;
   options: Product[];
+  /** Called with the chosen piece's id. Without it the dots are plain links to that piece's page. */
+  onSelect?: (id: string) => void;
 }) {
   if (options.length < 2) return null;
 
@@ -169,15 +173,22 @@ export function ColourOptions({
               {dot}
             </span>
           ) : (
-            <Link
+            // A real link, so it still opens in a new tab and a search engine
+            // can follow it — but a plain click switches colour in place.
+            <a
               aria-label={soldOut ? `${label}, sold out` : `See this piece in ${label}`}
               className={`${frame} border-transparent hover:border-brand-gold/60`}
               href={`/products/${option.slug}`}
               key={option.id}
+              onClick={(event) => {
+                if (!onSelect || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+                event.preventDefault();
+                onSelect(option.id);
+              }}
               title={soldOut ? `${label} — sold out` : label}
             >
               {dot}
-            </Link>
+            </a>
           );
         })}
       </div>
