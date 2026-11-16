@@ -7,6 +7,7 @@ import {
 import { toast } from 'react-hot-toast';
 import { apiFetch, apiJson } from '../api';
 import { makeVariants } from '../lib/make-variants';
+import { ColourEditor, ColourRow } from '../components/ColourEditor';
 import { Product, Category } from '../types';
 import { ExportButton } from '../components/ExportButton';
 import { productColumns } from '../exports';
@@ -188,6 +189,7 @@ const looksLikeAColour = (group: string): boolean => {
  * the end — and the form is open, so the shop can still edit it.
  */
 const nameForColour = (name: string, from: string, to: string): string => {
+  if (!from.trim()) return `${name} - ${name === name.toUpperCase() ? to.toUpperCase() : to}`;
   const escaped = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const word = name === name.toUpperCase() ? to.toUpperCase() : to;
   const found = new RegExp(`\\b${escaped}\\b`, 'i');
@@ -219,11 +221,9 @@ export const ProductsPage: React.FC<{ archived?: boolean }> = ({ archived = fals
   const [seoOpen, setSeoOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [sizeInput, setSizeInput] = useState('');
-  // "Add another colour": the name being typed, and the piece a new colour
-  // is being made from, so the form can say what it is.
-  const [addColourName, setAddColourName] = useState('');
-  const [addingColour, setAddingColour] = useState(false);
-  const [colourOf, setColourOf] = useState<Product | null>(null);
+  // The colours being added in this form, each with its own photographs and
+  // stock. They are created together when the form is saved.
+  const [colourRows, setColourRows] = useState<ColourRow[]>([]);
 
   // Offered as suggestions so a group is joined by picking it, not by typing it
   // again and hoping it matches. A group spelled two ways is two groups.
@@ -345,16 +345,14 @@ export const ProductsPage: React.FC<{ archived?: boolean }> = ({ archived = fals
   // ── actions ──
   const openAdd = () => {
     setEditing(null);
-    setColourOf(null);
-    setAddColourName('');
+    setColourRows([]);
     setForm({ ...EMPTY_FORM, category: categories[0]?.id ?? 'jewellery' });
     setIsModalOpen(true);
   };
 
   const openEdit = (p: Product) => {
     setEditing(p);
-    setColourOf(null);
-    setAddColourName('');
+    setColourRows([]);
     setForm({ ...p, secondaryImages: p.secondaryImages ?? [] });
     setIsModalOpen(true);
     setMenuFor(null);
@@ -388,66 +386,95 @@ export const ProductsPage: React.FC<{ archived?: boolean }> = ({ archived = fals
     openEdit(other);
   };
 
+  /** True while a new design is being created colour by colour: the colours carry the photographs and stock. */
+  const perColour = !editing && colourRows.length > 0;
+
   /**
-   * Makes another colour of this piece.
+   * Saves the colours chosen in the Colours box, each as its own product.
    *
-   * The piece is saved first, with a group name made for it if it has none, so
-   * the shop never has to invent or retype one. Then the form opens on a new,
-   * unsaved piece that is a copy — same price, description and sizes, but no
-   * photographs and no stock, since those belong to the new colour. Nothing is
-   * created until that form is saved, so backing out leaves nothing behind.
+   * They share one group name, made here, so the shop never types or retypes
+   * one. If something fails part-way the colours already made are dropped from
+   * the list and the group name is kept, so pressing Save again carries on
+   * rather than making them twice.
    */
-  const addColour = async () => {
-    if (!editing) return;
+  const saveWithColours = async () => {
+    const designName = String(form.name ?? '').trim();
+    if (!designName) return void toast.error('Give the design a name first.');
+    if (!(Number(form.priceINR) > 0)) return void toast.error('Enter the selling price first.');
+
+    const seen = new Set<string>();
+    for (const row of colourRows) {
+      const key = row.name.trim().toLowerCase();
+      if (!key) return void toast.error('Every colour needs a name.');
+      if (seen.has(key)) return void toast.error(`${row.name} is in the list twice.`);
+      seen.add(key);
+      if (row.uploading) return void toast.error('Wait for the photographs to finish uploading.');
+      if (row.images.length === 0) {
+        return void toast.error(`Add a photograph of ${row.name} first, or the website would show a blank picture.`);
+      }
+      if (row.price !== '' && !(Number(row.price) > 0)) return void toast.error(`${row.name}: enter a valid price, or leave it empty.`);
+      if (row.mrp !== '' && !(Number(row.mrp) > 0)) return void toast.error(`${row.name}: enter a valid MRP, or leave it empty.`);
+      const price = row.price !== '' ? Number(row.price) : Number(form.priceINR);
+      const mrp = row.mrp !== '' ? Number(row.mrp) : Number(form.mrpINR ?? 0);
+      if (mrp > 0 && mrp <= price) return void toast.error(`${row.name}: the MRP must be higher than the price (${price}).`);
+    }
+
     const mine = (form.colourName ?? '').trim();
-    const colour = addColourName.trim();
-    if (!mine) {
-      toast.error('First give this piece its own colour name, in the COLOUR box above.');
-      return;
-    }
-    if (!colour) {
-      toast.error('Type the name of the new colour, for example Red.');
-      return;
-    }
-    const taken = [mine, ...siblings.map(x => (x.colourName ?? '').trim())].map(n => n.toLowerCase());
-    if (taken.includes(colour.toLowerCase())) {
-      toast.error(`${colour} is already one of this design's colours.`);
-      return;
-    }
+    if (editing && !mine) return void toast.error('First give this piece its own colour name, in the COLOUR box above.');
+    if (editing && seen.has(mine.toLowerCase())) return void toast.error(`${mine} is already this piece's colour.`);
 
-    setAddingColour(true);
+    setIsSaving(true);
+    const total = colourRows.length;
+    let made = 0;
     try {
-      const slug = String(form.name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
-      const group = (form.colourGroup ?? '').trim() || `${slug || 'design'}-${editing.id.slice(-5)}`;
-      const saved = { ...form, colourName: mine, colourGroup: group };
-      await apiJson(`/api/products/${editing.id}`, { method: 'PUT', body: JSON.stringify(saved) });
-      await refresh();
+      const slug = designName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+      const group = (form.colourGroup ?? '').trim() || `${slug || 'design'}-${Math.random().toString(36).slice(2, 7)}`;
+      // Remembered in the form, so a retry after a failure joins the same group.
+      setForm(f => ({ ...f, colourGroup: group }));
 
-      const copy: Partial<Product> = {
-        ...saved,
-        name: nameForColour(String(form.name ?? ''), mine, colour),
-        sku: '',
-        colourName: colour,
-        colourHex: '',
-        image: '',
-        secondaryImages: [],
-        stockQuantity: null,
-        inStock: true,
-        featured: false,
-      };
-      for (const key of ['id', 'createdAt', 'archived', 'archivedAt', 'priceTier'] as const) {
-        delete (copy as any)[key];
+      if (editing) {
+        await apiJson(`/api/products/${editing.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({ ...form, colourName: mine, colourGroup: group }),
+        });
       }
 
-      setColourOf(editing);
-      setEditing(null);
-      setForm(copy);
-      setAddColourName('');
-      toast.success(`Now add the ${colour} photographs and stock, then press Save.`);
+      for (const row of [...colourRows]) {
+        const body: Partial<Product> = {
+          ...form,
+          name: nameForColour(designName, editing ? mine : '', row.name.trim()),
+          sku: '',
+          colourName: row.name.trim(),
+          colourHex: row.hex,
+          colourGroup: group,
+          image: row.images[0],
+          secondaryImages: row.images.slice(1),
+          stockQuantity: row.stock === '' ? null : Math.max(0, Math.floor(Number(row.stock))),
+          inStock: true,
+          priceINR: row.price !== '' ? Number(row.price) : Number(form.priceINR),
+          mrpINR: row.mrp !== '' ? Number(row.mrp) : form.mrpINR ?? null,
+        };
+        for (const key of ['id', 'createdAt', 'archived', 'archivedAt', 'priceTier'] as const) {
+          delete (body as any)[key];
+        }
+        await apiJson('/api/products', { method: 'POST', body: JSON.stringify(body) });
+        made += 1;
+        setColourRows(prev => prev.filter(r => r.key !== row.key));
+      }
+
+      await refresh();
+      toast.success(
+        editing
+          ? `${made} colour${made === 1 ? '' : 's'} added to this design`
+          : `${made} colour product${made === 1 ? '' : 's'} created and linked`
+      );
+      setColourRows([]);
+      setIsModalOpen(false);
     } catch (err: any) {
-      toast.error(err?.message || 'Could not add the colour');
+      await refresh();
+      toast.error(`${made} of ${total} colours saved. ${err?.message || 'Could not save the rest'} — fix it and press Save again to continue.`);
     } finally {
-      setAddingColour(false);
+      setIsSaving(false);
     }
   };
 
@@ -463,10 +490,9 @@ export const ProductsPage: React.FC<{ archived?: boolean }> = ({ archived = fals
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    // A new colour starts without a photograph on purpose — the old colour's
-    // would be the wrong one — so it may not be saved until it has its own.
-    if (!editing && colourOf && !form.image) {
-      toast.error(`Add a photograph of the ${form.colourName || 'new'} colour first, or the website would show a blank picture.`);
+    // Colours chosen in the Colours box are made together.
+    if (colourRows.length > 0) {
+      await saveWithColours();
       return;
     }
 
@@ -478,7 +504,7 @@ export const ProductsPage: React.FC<{ archived?: boolean }> = ({ archived = fals
       if (looksLikeAColour(group) && !window.confirm(
         `"${form.colourGroup}" is a colour, not the name of a design.\n\n` +
         `Every piece anyone puts in a group called "${form.colourGroup}" will be shown as a colour of this one. ` +
-        `To add a colour properly, save this piece and use "Add another colour" — it names the group for you.\n\n` +
+        `To add colours properly, use the Colours box — it names the group for you.\n\n` +
         `Save with this group name anyway?`
       )) return;
 
@@ -506,7 +532,7 @@ export const ProductsPage: React.FC<{ archived?: boolean }> = ({ archived = fals
         toast.success('Product created');
       }
       await refresh();
-      setColourOf(null);
+      setColourRows([]);
       setIsModalOpen(false);
     } catch (err: any) {
       toast.error(err?.message || 'Could not save the product');
@@ -1117,6 +1143,7 @@ export const ProductsPage: React.FC<{ archived?: boolean }> = ({ archived = fals
               </div>
 
               {/* Colour, and the thread to the same design in other colours */}
+              {!perColour && (
               <div className="grid sm:grid-cols-2 gap-4">
                 <div>
                   <label className="text-[#996515] block mb-1">COLOUR</label>
@@ -1188,114 +1215,26 @@ export const ProductsPage: React.FC<{ archived?: boolean }> = ({ archived = fals
                     className="w-full bg-[#FBF9F5] border border-[#EAE5D9] p-2.5 rounded-xs focus:border-[#B8860B] focus:outline-none"
                   />
                   <p className="mt-1.5 text-[10px] text-[#6B7280]">
-                    Made for you when you use "Add another colour" below, so leave this alone. It names the
+                    Made for you when you add colours in the Colours box below, so leave this alone. It names the
                     design, never a colour — typing "Silver" here would join this piece to every other piece
                     in a group called Silver.
                   </p>
                 </div>
               </div>
+              )}
 
-              {/* Every colour of this design, and the way to add another */}
-              <div className="border border-[#EAE5D9] rounded-xs p-4 bg-[#FBF9F5] space-y-3">
-                <p className="text-[#996515]">COLOURS OF THIS DESIGN</p>
-
-                {colourOf && !editing ? (
-                  <p className="text-[11px] text-[#18181B] bg-[#B8860B]/10 border border-[#B8860B]/40 rounded-xs p-3">
-                    This is a new colour of <strong>{colourOf.name}</strong>. The price, description and sizes
-                    are copied over. Add its own photographs and stock, check the name, then press Save.
-                  </p>
-                ) : null}
-
-                {editing ? (
-                  <>
-                    {siblings.length > 1 ? (
-                      <ul className="divide-y divide-[#EAE5D9] border border-[#EAE5D9] rounded-xs bg-white">
-                        {siblings.map(x => (
-                          <li key={x.id} className="flex items-center gap-3 p-2.5">
-                            <img
-                              src={x.image}
-                              alt=""
-                              loading="lazy"
-                              className="w-10 h-10 object-cover rounded-xs border border-[#EAE5D9] shrink-0"
-                            />
-                            <span className="flex-1 min-w-0">
-                              <span className="block truncate">
-                                <span
-                                  className="inline-block w-3 h-3 mr-1.5 align-middle rounded-full border border-[#EAE5D9]"
-                                  style={{ background: x.colourHex || '#B9B2A4' }}
-                                />
-                                {x.colourName || '(no colour name)'}
-                                <span className="text-[#6B7280]"> · ₹{Math.round(x.priceINR).toLocaleString('en-IN')}</span>
-                                {!x.inStock || x.stockQuantity === 0 ? (
-                                  <span className="text-red-700"> · sold out</span>
-                                ) : null}
-                              </span>
-                              <span className="block truncate text-[10px] text-[#6B7280]">{x.name}</span>
-                            </span>
-                            {x.id === editing.id ? (
-                              <span className="text-[10px] uppercase tracking-wider text-[#996515]">This one</span>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => jumpTo(x)}
-                                className="text-[10px] uppercase tracking-wider text-[#996515] hover:text-[#18181B] underline"
-                              >
-                                Edit
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => unlink(x)}
-                              title="Take this piece out of the group"
-                              className="text-[10px] uppercase tracking-wider text-red-700 hover:text-red-900 underline"
-                            >
-                              Unlink
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="text-[11px] text-[#6B7280]">
-                        Only one colour so far. Add the others below and the product page will offer them as
-                        round colour dots.
-                      </p>
-                    )}
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <input
-                        type="text"
-                        list="colour-names"
-                        value={addColourName}
-                        onChange={e => setAddColourName(e.target.value)}
-                        onKeyDown={e => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            addColour();
-                          }
-                        }}
-                        placeholder="New colour, e.g. Red"
-                        className="flex-1 min-w-[10rem] bg-white border border-[#EAE5D9] p-2.5 rounded-xs focus:border-[#B8860B] focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={addColour}
-                        disabled={addingColour}
-                        className="px-4 py-2.5 bg-[#B8860B] text-black font-semibold rounded-xs uppercase tracking-wider disabled:opacity-50"
-                      >
-                        {addingColour ? 'Adding…' : '+ Add another colour'}
-                      </button>
-                    </div>
-                    <p className="text-[10px] text-[#6B7280]">
-                      Saves this piece, then opens the new colour with the price, description and sizes already
-                      filled in — you only add its photographs and stock.
-                    </p>
-                  </>
-                ) : !colourOf ? (
-                  <p className="text-[11px] text-[#6B7280]">
-                    Save this piece first. After that you can add its other colours from here.
-                  </p>
-                ) : null}
-              </div>
+              <ColourEditor
+                rows={colourRows}
+                setRows={setColourRows}
+                existing={siblings}
+                editingId={editing?.id ?? null}
+                ownColour={(form.colourName ?? '').trim()}
+                basePrice={Number(form.priceINR) || undefined}
+                baseMrp={form.mrpINR ?? null}
+                uploadImage={uploadImage}
+                onJump={jumpTo}
+                onUnlink={unlink}
+              />
 
               {/* Sizes */}
               <div>
@@ -1381,6 +1320,8 @@ export const ProductsPage: React.FC<{ archived?: boolean }> = ({ archived = fals
                 </p>
               </div>
 
+              {!perColour && (
+              <>
               {/* Main image */}
               <div>
                 <label className="text-[#996515] block mb-1">MAIN IMAGE</label>
@@ -1476,6 +1417,8 @@ export const ProductsPage: React.FC<{ archived?: boolean }> = ({ archived = fals
                   Drop several images at once, or paste with Ctrl+V.
                 </p>
               </div>
+              </>
+              )}
 
               <div>
                 <label className="text-[#996515] block mb-1">DESCRIPTION</label>
@@ -1555,6 +1498,7 @@ export const ProductsPage: React.FC<{ archived?: boolean }> = ({ archived = fals
               {/* Quantity. Two different things that both get called that:
                   how many are on the shelf, and what is in each box. */}
               <div className="grid grid-cols-2 gap-4">
+                {!perColour && (
                 <div>
                   <label className="text-[#996515] block mb-1">STOCK QUANTITY</label>
                   <input
@@ -1578,6 +1522,7 @@ export const ProductsPage: React.FC<{ archived?: boolean }> = ({ archived = fals
                         : `Shown to customers; "only ${form.stockQuantity} left" at ${form.lowStockThreshold ?? 3} or fewer.`}
                   </p>
                 </div>
+                )}
                 <div>
                   <label className="text-[#996515] block mb-1">NET QUANTITY</label>
                   <input
@@ -1616,7 +1561,13 @@ export const ProductsPage: React.FC<{ archived?: boolean }> = ({ archived = fals
                 disabled={isUploading || isSaving}
                 className="w-full py-3 bg-[#B8860B] text-black font-semibold uppercase tracking-widest rounded-xs hover:bg-[#D19A1C] disabled:opacity-60"
               >
-                {isSaving ? 'SAVING…' : 'Save Product'}
+                {isSaving
+                  ? 'SAVING…'
+                  : colourRows.length > 0
+                    ? editing
+                      ? `Save and add ${colourRows.length} colour${colourRows.length === 1 ? '' : 's'}`
+                      : `Create ${colourRows.length} colour product${colourRows.length === 1 ? '' : 's'}`
+                    : 'Save Product'}
               </button>
             </form>
           </div>
