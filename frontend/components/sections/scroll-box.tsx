@@ -5,13 +5,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 type ScrollBoxProps = {
   children: React.ReactNode;
-  /** How many items fit before the rest is reached by scrolling. */
-  visibleItems?: number;
+  /** How many rows show before the rest is reached by scrolling. */
+  rows?: number;
   className?: string;
 };
 
 /**
- * A two-across grid that shows its first few items and scrolls up and down for
+ * A grid, two across on a phone and four on a desktop, that shows its first few items and scrolls up and down for
  * the rest.
  *
  * Cards differ in height from one screen to the next, so the box is not given a
@@ -22,7 +22,7 @@ type ScrollBoxProps = {
  * the edge of the box: cards fade out where more lie beyond, and a small arrow
  * waits at the bottom until the end is reached.
  */
-export function ScrollBox({ children, visibleItems = 4, className = "" }: ScrollBoxProps) {
+export function ScrollBox({ children, rows = 2, className = "" }: ScrollBoxProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const [maxHeight, setMaxHeight] = useState<number | null>(null);
@@ -43,6 +43,10 @@ export function ScrollBox({ children, visibleItems = 4, className = "" }: Scroll
     function measure() {
       if (!grid) return;
       const items = Array.from(grid.children) as HTMLElement[];
+      // Two across on a phone, four on a desktop: count the cards that share
+      // the first row, and show that many for each row wanted.
+      const perRow = items.filter((item) => item.offsetTop === items[0]?.offsetTop).length;
+      const visibleItems = Math.max(perRow, 1) * rows;
       if (items.length <= visibleItems) {
         setMaxHeight(null);
       } else {
@@ -56,7 +60,7 @@ export function ScrollBox({ children, visibleItems = 4, className = "" }: Scroll
     const observer = new ResizeObserver(measure);
     observer.observe(grid);
     return () => observer.disconnect();
-  }, [visibleItems, children, updateEdges]);
+  }, [rows, children, updateEdges]);
 
   const scrollable = maxHeight !== null;
   const fadeTop = scrollable && !atTop;
@@ -76,7 +80,7 @@ export function ScrollBox({ children, visibleItems = 4, className = "" }: Scroll
         }}
         className="scroll-box snap-y snap-proximity overflow-y-auto scroll-smooth"
       >
-        <div ref={gridRef} className="relative grid grid-cols-2 gap-3 sm:gap-4">
+        <div ref={gridRef} className="relative grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 lg:gap-5">
           {children}
         </div>
       </div>

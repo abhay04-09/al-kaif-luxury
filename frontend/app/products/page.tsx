@@ -1,6 +1,11 @@
 import { Navbar } from "@/components/layout/navbar";
 import { ProductCard } from "@/components/products/product-card";
 import { getStoreCategories, getStoreProducts, getPriceTiers } from "@/lib/product-service";
+import {
+  HOME_COLLECTION_TITLES,
+  isHomeCollection,
+  pickHomeCollection
+} from "@/lib/home-collections";
 import type { ProductCategory } from "@/types/product";
 
 type ProductsPageProps = {
@@ -10,11 +15,14 @@ type ProductsPageProps = {
     search?: string;
     query?: string;
     tier?: string;
+    collection?: string;
   }>;
 };
 
 export default async function ProductsPage({ searchParams }: ProductsPageProps) {
-  const { category, subcategory, search, query, tier } = await searchParams;
+  const { category, subcategory, search, query, tier, collection } = await searchParams;
+  // "View all" on the home page: the pieces one of its boxes was drawn from.
+  const homeCollection = isHomeCollection(collection) ? collection : null;
   const keyword = (search || query || "").toLowerCase().trim();
 
   const isFiltered = Boolean(category || subcategory || tier);
@@ -56,6 +64,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
         return name.includes(keyword) || desc.includes(keyword) || details.includes(keyword) || cat.includes(keyword);
       })
     : allProducts;
+  const shownProducts = homeCollection ? pickHomeCollection(homeCollection, visibleProducts) : visibleProducts;
 
   // A band with nothing in it is left out rather than offered: a "Premium"
   // button that always opens an empty page reads as a broken shop. When the
@@ -72,6 +81,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
 
   const activeCategory = categories.find((item) => item.id === category);
   const subcategories = activeCategory?.children ?? [];
+  const activeSubcategory = subcategories.find((sub) => sub.id === subcategory);
 
   let heading = "AL-KAIF Jewellery Collection";
   if (keyword === "ring") heading = "Royal Heritage Rings";
@@ -80,6 +90,8 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
   else if (keyword === "necklace") heading = "Necklace & Choker Sets";
   else if (keyword === "chain") heading = "Chains & Chain Jewellery";
   else if (keyword === "mangalsutra") heading = "Mangalsutras & Heritage Long Sets";
+  else if (activeSubcategory) heading = activeSubcategory.name;
+  else if (homeCollection) heading = HOME_COLLECTION_TITLES[homeCollection];
   else if (activeCategory?.name) heading = activeCategory.name === "Fine Jewellery" ? "AL-KAIF Jewellery Collection" : activeCategory.name;
 
   return (
@@ -151,10 +163,21 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
         {subcategories.length > 0 && (
           <div className="mt-5 items-center sm:mt-8 -mx-5 flex gap-2.5 overflow-x-auto px-5 pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:px-0 sm:pb-0 sm:gap-3">
             <span className="shrink-0 self-center whitespace-nowrap text-[0.65rem] uppercase tracking-luxury text-porcelain/50">Refine</span>
+            <a
+              className={`shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-[0.65rem] uppercase tracking-luxury hover:border-gold-light hover:text-porcelain ${
+                subcategory ? "border-white/10 text-porcelain/80" : "border-gold-light text-porcelain"
+              }`}
+              href={`/products?category=${category}`}
+            >
+              All
+            </a>
             {subcategories.map((sub) => (
               <a
                 key={sub.id}
-                className="shrink-0 whitespace-nowrap rounded-full border border-white/10 px-4 py-2 text-[0.65rem] uppercase tracking-luxury text-porcelain/80 hover:border-gold-light hover:text-porcelain"
+                aria-current={subcategory === sub.id ? "true" : undefined}
+                className={`shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-[0.65rem] uppercase tracking-luxury hover:border-gold-light hover:text-porcelain ${
+                  subcategory === sub.id ? "border-gold-light text-porcelain" : "border-white/10 text-porcelain/80"
+                }`}
                 href={`/products?category=${category}&subcategory=${sub.id}`}
               >
                 {sub.name}
@@ -163,7 +186,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
           </div>
         )}
 
-        {visibleProducts.length === 0 ? (
+        {shownProducts.length === 0 ? (
           <div className="mx-auto mt-20 max-w-xl border border-gold-light/30 bg-white/[0.02] px-10 py-16 text-center">
             <p className="text-[0.7rem] uppercase tracking-luxury text-gold-light">The Atelier</p>
             <h2 className="mt-4 font-serif text-4xl text-porcelain">Creations Coming Soon</h2>
@@ -180,7 +203,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
           </div>
         ) : (
           <div className="mt-6 grid gap-4 sm:mt-12 sm:gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {visibleProducts.map((product) => (
+            {shownProducts.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
           </div>

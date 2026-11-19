@@ -12,19 +12,19 @@ const banners = [
     id: "earring-edit",
     image: "/banners/elegance-in-every-detail.webp",
     alt: "The Earring Edit — Elegance in every detail",
-    href: "/products?category=jewellery&search=earrings"
+    href: "/products?category=jewellery&subcategory=earrings"
   },
   {
     id: "brass-elegance",
     image: "/banners/timeless-brass-elegance.webp",
     alt: "Timeless Brass Elegance — AL-KAIF artificial jewellery",
-    href: "/products?category=jewellery&search=ring"
+    href: "/products?category=jewellery&subcategory=rings"
   },
   {
     id: "mangalsutra",
     image: "/banners/timeless-mangalsutra.webp",
     alt: "Timeless Mangalsutra — a symbol of love, a bond forever",
-    href: "/products?category=jewellery&search=mangalsutra"
+    href: "/products?category=jewellery&subcategory=mangalsutra"
   }
 ];
 
@@ -80,6 +80,10 @@ export function HeroSection() {
       onTouchStart={() => setPaused(true)}
       onTouchEnd={() => setPaused(false)}
     >
+      {/* Held to the same width as the header and every section below, so the
+          banner grows and shrinks with the page instead of filling a wide
+          window edge to edge. */}
+      <div className="mx-auto max-w-7xl">
       <div className="relative">
         <div
           ref={trackRef}
@@ -142,6 +146,7 @@ export function HeroSection() {
           ))}
         </div>
       )}
+      </div>
     </section>
   );
 }

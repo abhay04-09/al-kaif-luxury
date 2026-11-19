@@ -3,6 +3,7 @@ import { ArrowRight } from "lucide-react";
 import { ProductCard } from "@/components/products/product-card";
 import { ComboCard } from "@/components/sections/combo-offers-section";
 import { ScrollBox } from "@/components/sections/scroll-box";
+import { pickBestSellers, pickNewArrivals, pickTraditional } from "@/lib/home-collections";
 import type { Combo, Product } from "@/types/product";
 
 type HomeProductSectionsProps = {
@@ -10,11 +11,7 @@ type HomeProductSectionsProps = {
   combos: Combo[];
 };
 
-// Pieces whose names mark them as traditional work. The shop has no
-// "traditional" tick of its own, so the name is what we go by.
-const TRADITIONAL = /kundan|temple|antique|polki|meenakari|mangal|jhumka|chandbali|haar|bridal|royal|heritage/i;
-
-/** How many pieces each box holds; the first four show, the rest are scrolled to. */
+/** How many pieces each box holds; the first two rows show, the rest are scrolled to. */
 const PER_BOX = 24;
 
 function Box({
@@ -47,35 +44,28 @@ function Box({
 
 /**
  * The home page's product boxes: New Arrivals, Best Sellers, Traditional
- * Collections and Combo Offers. Each shows four cards, two across, and scrolls
- * up and down inside itself for the rest. On a wide screen two boxes sit side
- * by side, so a card is never stretched across the whole page.
+ * Collections and Combo Offers. Each shows two rows of cards (two across on a phone, four on a desktop) and scrolls
+ * up and down inside itself for the rest. The boxes stack one under another.
  */
 export function HomeProductSections({ allProducts, combos }: HomeProductSectionsProps) {
-  const available = allProducts.filter((product) => product.inStock);
+  // Until anything is ticked as new, the newest pieces stand in, so the box is
+  // never left empty on a home page.
+  const newArrivals = pickNewArrivals(allProducts, PER_BOX).slice(0, PER_BOX);
+  const shownIds = new Set(newArrivals.slice(0, 8).map((product) => product.id));
 
-  // The shop's own ticks decide what is new and what is a best seller. Until
-  // anything is ticked as new, the newest pieces stand in, so the box is never
-  // left empty on a home page.
-  const ticked = available.filter((product) => product.isNewArrival);
-  const newArrivals = (ticked.length > 0 ? ticked : available).slice(0, PER_BOX);
-  const shownIds = new Set(newArrivals.slice(0, 4).map((product) => product.id));
-
-  const bestSellers = available
-    .filter((product) => product.featured && !shownIds.has(product.id))
+  const bestSellers = pickBestSellers(allProducts)
+    .filter((product) => !shownIds.has(product.id))
     .slice(0, PER_BOX);
 
-  const traditional = available
-    .filter((product) => TRADITIONAL.test(product.name))
-    .slice(0, PER_BOX);
+  const traditional = pickTraditional(allProducts).slice(0, PER_BOX);
 
   const byId = new Map(allProducts.map((product) => [product.id, product]));
 
   return (
     <section className="w-full border-t border-brand-border bg-brand-bg px-3 py-10 sm:px-6 sm:py-16 lg:px-8">
-      <div className="mx-auto grid max-w-7xl gap-x-10 gap-y-12 lg:grid-cols-2">
+      <div className="mx-auto grid max-w-7xl gap-y-14">
         {newArrivals.length > 0 && (
-          <Box title="New Arrivals" href="/products?category=jewellery">
+          <Box title="New Arrivals" href="/products?collection=new">
             <ScrollBox>
               {newArrivals.map((product) => (
                 <ProductCard key={product.id} product={product} />
@@ -84,7 +74,7 @@ export function HomeProductSections({ allProducts, combos }: HomeProductSections
           </Box>
         )}
         {bestSellers.length > 0 && (
-          <Box title="Best Sellers" href="/products?category=jewellery">
+          <Box title="Best Sellers" href="/products?collection=best">
             <ScrollBox>
               {bestSellers.map((product) => (
                 <ProductCard key={product.id} product={product} />
@@ -93,7 +83,7 @@ export function HomeProductSections({ allProducts, combos }: HomeProductSections
           </Box>
         )}
         {traditional.length > 0 && (
-          <Box title="Traditional Collections" href="/products?category=jewellery">
+          <Box title="Traditional Collections" href="/products?collection=traditional">
             <ScrollBox>
               {traditional.map((product) => (
                 <ProductCard key={product.id} product={product} />
