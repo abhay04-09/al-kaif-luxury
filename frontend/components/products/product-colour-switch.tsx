@@ -21,11 +21,14 @@ import type { Product } from "@/types/product";
  */
 export function ProductColourSwitch({
   options,
-  initialId
+  initialId,
+  adminUrl = null
 }: {
   /** Every colour of this design, the one being viewed included. One entry when there are no other colours. */
   options: Product[];
   initialId: string;
+  /** The admin panel's address, given only to the shop's own admin account. */
+  adminUrl?: string | null;
 }) {
   const [selectedId, setSelectedId] = useState(initialId);
   const product = options.find((item) => item.id === selectedId) ?? options[0];
@@ -50,6 +53,17 @@ export function ProductColourSwitch({
         <ProductGallery key={product.id} alt={product.name} images={productImages} />
         <div className="lg:sticky lg:top-28 lg:h-fit">
           <div className="flex items-center justify-end gap-4">
+            {adminUrl ? (
+              // Follows the colour on show, so it always opens the piece being read.
+              <a
+                className="text-[0.7rem] font-bold uppercase tracking-luxury text-brand-gold underline underline-offset-4 transition hover:text-brand-text"
+                href={`${adminUrl}/?edit=${encodeURIComponent(product.id)}`}
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                Edit this product
+              </a>
+            ) : null}
             <ShareButton path={`/products/${product.slug}`} title={product.name} />
           </div>
           <h1 className="mt-3 font-serif text-[1.35rem] leading-snug text-porcelain sm:mt-4 sm:text-3xl lg:text-5xl">

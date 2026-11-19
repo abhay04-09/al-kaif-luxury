@@ -34,7 +34,14 @@ const NAV: { id: Tab; label: string; icon: React.FC<any> }[] = [
 export const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [booting, setBooting] = useState(true);
-  const [tab, setTab] = useState<Tab>('dashboard');
+  // A link from the storefront ("Edit this product") arrives as ?edit=<id>.
+  // The id is held until the product list has loaded and the form can open.
+  const [editRequest, setEditRequest] = useState<string | null>(
+    () => new URLSearchParams(window.location.search).get('edit')
+  );
+  const [tab, setTab] = useState<Tab>(() =>
+    new URLSearchParams(window.location.search).get('edit') ? 'products' : 'dashboard'
+  );
   const [signedOutNotice, setSignedOutNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -147,7 +154,14 @@ export const App: React.FC = () => {
       {/* Main content */}
       <main className="flex-1 p-6 md:p-10 overflow-x-hidden">
         {tab === 'dashboard' && <DashboardPage onNavigate={t => setTab(t as Tab)} />}
-        {tab === 'products' && <ProductsPage key="live" />}
+        {tab === 'products' && <ProductsPage
+            key="live"
+            openId={editRequest}
+            onOpened={() => {
+              setEditRequest(null);
+              window.history.replaceState(null, '', window.location.pathname);
+            }}
+          />}
         {tab === 'archived' && <ProductsPage key="archived" archived />}
         {tab === 'categories' && <CategoriesPage />}
         {tab === 'pricing' && <PricingPage />}

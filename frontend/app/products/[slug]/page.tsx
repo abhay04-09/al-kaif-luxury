@@ -9,7 +9,12 @@ import {
   getStoreProducts
 } from "@/lib/product-service";
 import { ProductReviews } from "@/components/products/product-reviews";
-import { getSessionToken } from "@/lib/session";
+import { getCurrentUser, getSessionToken } from "@/lib/session";
+
+// Where the shop's admin panel lives, for the editor-only link below.
+const ADMIN_URL = (
+  process.env.NEXT_PUBLIC_ADMIN_URL ?? "https://al-kaiff-admin.pages.dev"
+).replace(/\/$/, "");
 
 type ProductDetailPageProps = {
   params: Promise<{
@@ -29,11 +34,15 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
     notFound();
   }
 
-  const [catalogue, { reviews, summary }, sessionToken] = await Promise.all([
+  const [catalogue, { reviews, summary }, sessionToken, viewer] = await Promise.all([
     getStoreProducts(),
     getProductReviews(product.id),
-    getSessionToken()
+    getSessionToken(),
+    getCurrentUser()
   ]);
+  // Shown to the shop's own admin account only; it opens the admin panel, which
+  // asks for its own sign-in and does the editing and the checks there.
+  const isAdmin = viewer?.role === "admin";
 
   // The same design in its other colours: pieces that share this one's colour
   // group, and are the same kind of piece. The kind is checked because a group
@@ -83,7 +92,11 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
       <ScrollToTopOnOpen />
       <Navbar />
       <main className="mx-auto min-h-screen max-w-7xl px-5 pb-24 pt-16 sm:px-8 lg:px-10">
-        <ProductColourSwitch initialId={product.id} options={colours} />
+        <ProductColourSwitch
+          adminUrl={isAdmin ? ADMIN_URL : null}
+          initialId={product.id}
+          options={colours}
+        />
         <ProductReviews
           productId={product.id}
           productSlug={product.slug}

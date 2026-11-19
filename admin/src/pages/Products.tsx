@@ -196,7 +196,12 @@ const nameForColour = (name: string, from: string, to: string): string => {
   return found.test(name) ? name.replace(found, word) : `${name} - ${word}`;
 };
 
-export const ProductsPage: React.FC<{ archived?: boolean }> = ({ archived = false }) => {
+export const ProductsPage: React.FC<{
+  archived?: boolean;
+  /** A product to open for editing as soon as the list has loaded. */
+  openId?: string | null;
+  onOpened?: () => void;
+}> = ({ archived = false, openId = null, onOpened }) => {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
@@ -357,6 +362,16 @@ export const ProductsPage: React.FC<{ archived?: boolean }> = ({ archived = fals
     setIsModalOpen(true);
     setMenuFor(null);
   };
+
+  // Opened from a link ("Edit this product" on the storefront): once the list
+  // is in, the form for that piece opens by itself.
+  useEffect(() => {
+    if (!openId || products.length === 0) return;
+    const wanted = products.find(p => p.id === openId);
+    if (wanted) openEdit(wanted);
+    onOpened?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openId, products]);
 
   // The other colours of the piece being edited, found by their shared group.
   const siblings = useMemo(() => {
