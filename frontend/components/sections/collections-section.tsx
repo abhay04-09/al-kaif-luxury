@@ -12,25 +12,25 @@ const collectionsList = [
     id: "royal-heritage-rings",
     title: "ROYAL HERITAGE RINGS",
     image: "/media/hero-flower-ring.jpg",
-    link: "/products?category=jewellery&search=ring"
+    link: "/products?category=jewellery&subcategory=rings"
   },
   {
     id: "classic-bangles",
     title: "CLASSIC BANGLES AND BRACELETS",
     image: "/media/classic-bangles.png",
-    link: "/products?category=jewellery&search=bangle"
+    link: "/products?category=jewellery&subcategory=bangles"
   },
   {
     id: "jhumkas",
     title: "JHUMKAS",
     image: "/media/hero-jhumkas.jpg",
-    link: "/products?category=jewellery&search=jhumka"
+    link: "/products?category=jewellery&subcategory=earrings"
   },
   {
     id: "necklace-mangal-sutras",
     title: "NECKLACE AND MANGAL SUTRAS",
     image: "/media/necklace-mangal-sutras.jpg",
-    link: "/products?category=jewellery&search=necklace"
+    link: "/products?category=jewellery&subcategory=mangalsutra"
   }
 ];
 

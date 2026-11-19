@@ -17,42 +17,42 @@ const shopByAreaCategories: AreaCategory[] = [
     id: "royal-rings",
     name: "Royal Heritage Rings",
     bodyArea: "Hand & Fingers",
-    link: "/products?category=jewellery&search=ring",
+    link: "/products?category=jewellery&subcategory=rings",
     image: "/media/area-rings.jpg"
   },
   {
     id: "classic-bangles",
     name: "Classic Bangles & Bracelets",
     bodyArea: "Wrist & Forearm",
-    link: "/products?category=jewellery&search=bangle",
+    link: "/products?category=jewellery&subcategory=bangles",
     image: "/media/area-bracelets.jpg"
   },
   {
     id: "jhumkas",
     name: "Jhumkas & Drop Earrings",
     bodyArea: "Ear & Drop Jhumkas",
-    link: "/products?category=jewellery&search=earring",
+    link: "/products?category=jewellery&subcategory=earrings",
     image: "/media/area-jhumkas.jpg"
   },
   {
     id: "necklaces",
     name: "Necklace & Choker Sets",
     bodyArea: "Neck & Collarbone",
-    link: "/products?category=jewellery&search=necklace",
+    link: "/products?category=jewellery&subcategory=necklaces",
     image: "/media/area-necklace.jpg"
   },
   {
     id: "chains",
     name: "Chains & Chain Jewellery",
     bodyArea: "Neck & Neckline",
-    link: "/products?category=jewellery&search=chain",
+    link: "/products?category=jewellery&subcategory=chain",
     image: "/media/area-chains.jpg"
   },
   {
     id: "mangalsutras",
     name: "Mangalsutras & Heritage Long Sets",
     bodyArea: "Neck & Décolletage",
-    link: "/products?category=jewellery&search=mangalsutra",
+    link: "/products?category=jewellery&subcategory=mangalsutra",
     image: "/media/area-mangalsutra.jpg"
   }
 ];
