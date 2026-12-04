@@ -74,8 +74,8 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
     if (band.minINR === undefined) return true;
     return catalogue.some(
       (p) =>
-        p.price >= (band.minINR ?? 0) &&
-        (band.maxINR === null || band.maxINR === undefined || p.price <= band.maxINR)
+        (p.basePrice ?? p.price) >= (band.minINR ?? 0) &&
+        (band.maxINR === null || band.maxINR === undefined || (p.basePrice ?? p.price) <= band.maxINR)
     );
   });
 

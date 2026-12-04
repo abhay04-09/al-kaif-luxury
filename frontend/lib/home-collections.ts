@@ -7,16 +7,21 @@ import type { Product } from "@/types/product";
 // "traditional" tick of its own, so the name is what we go by.
 const TRADITIONAL = /kundan|temple|antique|polki|meenakari|mangal|jhumka|chandbali|haar|bridal|royal|heritage/i;
 
-export type HomeCollection = "new" | "best" | "traditional";
+// Pieces sold together as one product, which the shop says in the name.
+// "Set in stone" is a way of fixing a stone, not a set.
+const SET = /\bsets?\b(?!\s+in\b)/i;
+
+export type HomeCollection = "new" | "best" | "traditional" | "sets";
 
 export const HOME_COLLECTION_TITLES: Record<HomeCollection, string> = {
   new: "New Arrivals",
   best: "Best Sellers",
-  traditional: "Traditional Collections"
+  traditional: "Traditional Collections",
+  sets: "Combo Sets"
 };
 
 export function isHomeCollection(value: string | undefined): value is HomeCollection {
-  return value === "new" || value === "best" || value === "traditional";
+  return value === "new" || value === "best" || value === "traditional" || value === "sets";
 }
 
 /**
@@ -37,8 +42,13 @@ export function pickTraditional(products: Product[]): Product[] {
   return products.filter((product) => product.inStock && TRADITIONAL.test(product.name));
 }
 
+export function pickSets(products: Product[]): Product[] {
+  return products.filter((product) => product.inStock && SET.test(product.name));
+}
+
 export function pickHomeCollection(collection: HomeCollection, products: Product[]): Product[] {
   if (collection === "new") return pickNewArrivals(products, 60);
   if (collection === "best") return pickBestSellers(products);
+  if (collection === "sets") return pickSets(products);
   return pickTraditional(products);
 }

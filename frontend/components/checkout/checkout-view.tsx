@@ -717,6 +717,7 @@ export function CheckoutView() {
                   <p className="mt-1 text-xs text-mist">
                     Qty {line.quantity}
                     {line.size ? ` · ${line.size}` : ""}
+                    {line.product.offer?.type === "bogo" ? ` · +${line.quantity} free` : ""}
                   </p>
                 </div>
 

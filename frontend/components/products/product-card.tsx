@@ -40,9 +40,9 @@ export function ProductCard({ product }: ProductCardProps) {
           {/* Product Image Container with Top Badge */}
           <div className="relative aspect-[3/4] w-full overflow-hidden rounded-xl bg-brand-bg/50 p-2 flex items-center justify-center">
             {/* Product Badge — absent unless the shop has ticked something. */}
-            {badgeLabel ? (
+            {product.offer || badgeLabel ? (
               <span className="absolute left-2.5 top-2.5 z-10 bg-[#8B0000] text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow-sm">
-                {badgeLabel}
+                {product.offer?.label ?? badgeLabel}
               </span>
             ) : null}
 
@@ -99,7 +99,7 @@ export function ProductCard({ product }: ProductCardProps) {
         </div>
 
         {/* Pricing Row: Selling Price (text-brand-gold font-extrabold) & Original Price (text-brand-muted line-through) */}
-        <div className="mt-3 pt-2 border-t border-brand-border flex items-center justify-between gap-2">
+        <div className="mt-3 pt-2 border-t border-brand-border flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <div className="flex items-baseline gap-2">
             <span className="font-extrabold text-sm text-brand-gold">
               {formatPrice(product.price)}

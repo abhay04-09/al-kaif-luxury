@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { 
   Menu, 
   Search, 
@@ -10,13 +10,13 @@ import {
   UserRound, 
   X, 
   Heart, 
-  MapPin, 
   ChevronDown
 } from "lucide-react";
 import { primaryNavigation } from "@/lib/navigation";
 import { AlKaifMark } from "@/components/brand/al-kaif-mark";
 import { useSession } from "@/components/auth/session-provider";
 import { useCartCount } from "@/lib/use-cart-count";
+import { MobileMenu } from "@/components/layout/mobile-menu";
 
 const searchPlaceholders = [
   "Search for necklaces, earrings, bangles, rings...",
@@ -32,6 +32,15 @@ export function Navbar() {
   const [placeholderIndex, setPlaceholderIndex] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
   const cartCount = useCartCount();
+  // Which categories have a running offer, for the blinking tag on their link.
+  const [badges, setBadges] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    fetch("/api/menu")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => setBadges(data?.badges ?? {}))
+      .catch(() => undefined);
+  }, []);
 
   const router = useRouter();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -82,7 +91,7 @@ export function Navbar() {
 
       const navBox = nav.getBoundingClientRect();
       // On a phone there is no room beside the logo, so the bar takes the row.
-      if (window.innerWidth < 1024) {
+      if (window.innerWidth < 1280) {
         setSearchBox({ left: 12, right: 12 });
         return;
       }
@@ -119,9 +128,7 @@ export function Navbar() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  function closeMenu() {
-    setIsMenuOpen(false);
-  }
+  const closeMenu = useCallback(() => setIsMenuOpen(false), []);
 
   function handleSearchSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -147,7 +154,7 @@ export function Navbar() {
               aria-controls="mobile-navigation"
               aria-expanded={isMenuOpen}
               aria-label={isMenuOpen ? "Close navigation menu" : "Open navigation menu"}
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-brand-text transition hover:bg-brand-bg focus:outline-none lg:hidden"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-brand-text transition hover:bg-brand-bg focus:outline-none xl:hidden"
               onClick={() => setIsMenuOpen((current) => !current)}
               type="button"
             >
@@ -171,20 +178,24 @@ export function Navbar() {
 
           {/* Desktop Navigation Links */}
           <div
-            className={`hidden shrink-0 items-center gap-7 transition-opacity duration-200 lg:flex xl:gap-9 h-full ${
+            className={`hidden shrink-0 items-center gap-5 transition-opacity duration-200 xl:flex h-full ${
               isSearchOpen ? "pointer-events-none opacity-0" : ""
             }`}
           >
             {navigation.map((item) => {
+              const badge = badges[item.href.split("subcategory=")[1] ?? ""];
               const hasSub = Boolean(item.subItems && item.subItems.length > 0);
 
               return (
                 <div key={item.label} className="relative group flex h-full items-center">
                   <Link
-                    className="inline-flex items-center gap-1 text-[0.8rem] uppercase tracking-luxury text-brand-text transition hover:text-brand-gold font-semibold xl:text-sm"
+                    className="inline-flex items-center gap-1 whitespace-nowrap text-xs uppercase tracking-wider text-brand-text transition hover:text-brand-gold font-semibold"
                     href={item.href}
                   >
                     {item.label}
+                    {badge ? (
+                      <span className="offer-badge absolute left-1/2 top-2 -translate-x-1/2">{badge}</span>
+                    ) : null}
                     {hasSub && (
                       <ChevronDown className="h-3 w-3 text-brand-muted transition-transform group-hover:rotate-180 group-hover:text-brand-gold" />
                     )}
@@ -340,56 +351,7 @@ export function Navbar() {
         </div>
       </nav>
 
-      {/* Mobile Menu Drawer */}
-      {isMenuOpen ? (
-        <nav
-          aria-label="Mobile navigation"
-          className="border-t border-brand-border bg-brand-surface px-5 py-5 lg:hidden animate-in slide-in-from-top-2 duration-200"
-          id="mobile-navigation"
-        >
-          <div className="mx-auto grid max-w-7xl gap-1">
-            {navigation.map((item) => {
-              const isCurrent = item.href === pathname;
-              const hasSub = Boolean(item.subItems && item.subItems.length > 0);
-
-              return (
-                <div key={item.label} className="border-b border-brand-border py-2">
-                  <Link
-                    aria-current={isCurrent ? "page" : undefined}
-                    className="flex min-h-10 items-center justify-between text-xs uppercase tracking-luxury font-medium text-brand-text transition hover:text-brand-gold"
-                    href={item.href}
-                    onClick={closeMenu}
-                  >
-                    <span>{item.label}</span>
-                  </Link>
-
-                  {/* Sub category links in mobile drawer */}
-                  {hasSub && (
-                    <div className="mt-1 pl-3 grid gap-1 border-l-2 border-brand-gold/30">
-                      {item.subItems?.map((sub) => (
-                        <Link
-                          key={sub.href}
-                          href={sub.href}
-                          onClick={closeMenu}
-                          className="block py-1.5 text-xs text-brand-muted hover:text-brand-gold font-normal"
-                        >
-                          {sub.label}
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-
-            <div className="pt-4 flex items-center justify-between text-xs text-brand-muted">
-              <Link href="/query" onClick={closeMenu} className="flex items-center gap-2 hover:text-brand-gold">
-                <MapPin className="h-4 w-4" /> Vapi Atelier Hub
-              </Link>
-            </div>
-          </div>
-        </nav>
-      ) : null}
+      <MobileMenu isAdmin={isAdmin} onClose={closeMenu} open={isMenuOpen} />
     </header>
   );
 }

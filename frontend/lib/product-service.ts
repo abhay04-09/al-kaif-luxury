@@ -2,6 +2,7 @@ import "server-only";
 import { apiGet, type ApiCategory, type ApiCombo, type ApiProduct } from "@/lib/api";
 import { toCombo } from "@/lib/combos";
 import { slugify, slugsById } from "@/lib/slug";
+import { applyOffer, type OfferBand, type StoreOffer } from "@/lib/offers";
 import type { Combo, Product, ProductCategory } from "@/types/product";
 
 // Products are managed in the AL-KAIFF admin panel and served by the
@@ -93,6 +94,13 @@ function normalize(product: ApiProduct, slug?: string): Product {
   };
 }
 
+/** The offers running now and the bands they may name. No offers is not an error. */
+async function getOfferRules(): Promise<{ offers: StoreOffer[]; bands: OfferBand[] }> {
+  const offers = (await apiGet<StoreOffer[]>("/api/offers", 30)) ?? [];
+  const bands = offers.length > 0 ? ((await apiGet<OfferBand[]>("/api/tiers", 300)) ?? []) : [];
+  return { offers, bands };
+}
+
 async function fetchProducts(
   category?: ProductCategory,
   subcategory?: string,
@@ -113,7 +121,10 @@ async function fetchProducts(
   // the cache.
   const whole = query ? ((await apiGet<ApiProduct[]>("/api/products")) ?? products) : products;
   const slugs = slugsById(whole);
-  return products.map((product) => normalize(product, slugs.get(product.id)));
+  const { offers, bands } = await getOfferRules();
+  return products.map((product) =>
+    applyOffer(normalize(product, slugs.get(product.id)), offers, bands)
+  );
 }
 
 export async function getStoreProducts(
@@ -155,7 +166,9 @@ export async function getStoreProductBySlug(slug: string): Promise<Product | und
 
 export async function getStoreProductById(id: string): Promise<Product | undefined> {
   const product = await apiGet<ApiProduct>(`/api/products/${id}`);
-  return product ? normalize(product) : undefined;
+  if (!product) return undefined;
+  const { offers, bands } = await getOfferRules();
+  return applyOffer(normalize(product), offers, bands);
 }
 
 /** Top-level categories (with their sub-categories) as configured in the admin panel. */

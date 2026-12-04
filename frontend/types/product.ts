@@ -38,6 +38,10 @@ export type Product = {
   isNewArrival: boolean;
   /** Selectable size options, e.g. ring sizes. Empty when the piece has no sizes. */
   sizes: string[];
+  /** The price before a running offer; absent when none applies. Combos and price bands go by this. */
+  basePrice?: number;
+  /** The running offer on this piece, set up in the admin panel. */
+  offer?: { type: "percent" | "bogo"; label: string };
 };
 
 /** "Any 4 earrings for ₹899" — set up by the shop in the admin panel. */

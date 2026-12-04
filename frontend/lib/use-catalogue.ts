@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { API_BASE, type ApiCombo, type ApiProduct } from "@/lib/api";
 import { toCombo } from "@/lib/combos";
 import { slugify, slugsById } from "@/lib/slug";
+import { applyOffer, type OfferBand, type StoreOffer } from "@/lib/offers";
 import type { Combo, Product } from "@/types/product";
 
 function normalize(product: ApiProduct, slug?: string): Product {
@@ -60,12 +61,25 @@ export function useCatalogue() {
   useEffect(() => {
     let cancelled = false;
 
-    const products = fetch(`${API_BASE}/api/products`)
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data: ApiProduct[]) => {
+    // The bag shows offer prices, so the offers are read with the catalogue.
+    const read = (path: string) =>
+      fetch(`${API_BASE}${path}`)
+        .then((res) => (res.ok ? res.json() : []))
+        .catch(() => []);
+
+    const products = Promise.all([read("/api/products"), read("/api/offers"), read("/api/tiers")])
+      .then(([data, running, bands]: [ApiProduct[], StoreOffer[], OfferBand[]]) => {
         if (cancelled || !Array.isArray(data)) return;
         const slugs = slugsById(data);
-        setCatalogue(data.map((product) => normalize(product, slugs.get(product.id))));
+        setCatalogue(
+          data.map((product) =>
+            applyOffer(
+              normalize(product, slugs.get(product.id)),
+              Array.isArray(running) ? running : [],
+              Array.isArray(bands) ? bands : []
+            )
+          )
+        );
       })
       .catch(() => undefined);
 

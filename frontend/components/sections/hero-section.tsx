@@ -71,8 +71,11 @@ export function HeroSection() {
   }, [active, paused, goTo]);
 
   return (
+    // Edge to edge and flush against the header: no side gaps, no peeking
+    // neighbours. Each banner keeps its own 16:9 shape so no lettering on it
+    // is ever cropped away.
     <section
-      className="relative w-full py-3 sm:py-6"
+      className="relative w-full"
       aria-roledescription="carousel"
       aria-label="Featured collections"
       onMouseEnter={() => setPaused(true)}
@@ -80,73 +83,66 @@ export function HeroSection() {
       onTouchStart={() => setPaused(true)}
       onTouchEnd={() => setPaused(false)}
     >
-      {/* Held to the same width as the header and every section below, so the
-          banner grows and shrinks with the page instead of filling a wide
-          window edge to edge. */}
-      <div className="mx-auto max-w-7xl">
-      <div className="relative">
-        <div
-          ref={trackRef}
-          onScroll={onScroll}
-          className="flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth px-[4%] [-ms-overflow-style:none] [scrollbar-width:none] sm:gap-4 sm:px-[5%] lg:px-[7%] [&::-webkit-scrollbar]:hidden"
-        >
-          {banners.map((banner, index) => (
-            <Link
-              key={banner.id}
-              href={banner.href}
-              aria-label={banner.alt}
-              className="relative aspect-video w-full shrink-0 snap-center overflow-hidden rounded-xl border border-brand-border shadow-xl sm:rounded-2xl lg:rounded-[24px]"
-            >
-              <Image
-                src={banner.image}
-                alt={banner.alt}
-                fill
-                priority={index === 0}
-                sizes="(min-width: 1024px) 86vw, 92vw"
-                className="object-cover"
-              />
-            </Link>
-          ))}
-        </div>
-
-        {banners.length > 1 && (
-          <>
-            <button
-              onClick={() => goTo((active - 1 + banners.length) % banners.length)}
-              className="absolute left-3 top-1/2 hidden h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-white/20 bg-black/60 text-white backdrop-blur-sm transition hover:bg-brand-gold hover:text-black md:grid lg:left-6"
-              aria-label="Previous banner"
-            >
-              <ChevronLeft className="h-5 w-5" />
-            </button>
-            <button
-              onClick={() => goTo((active + 1) % banners.length)}
-              className="absolute right-3 top-1/2 hidden h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-white/20 bg-black/60 text-white backdrop-blur-sm transition hover:bg-brand-gold hover:text-black md:grid lg:right-6"
-              aria-label="Next banner"
-            >
-              <ChevronRight className="h-5 w-5" />
-            </button>
-          </>
-        )}
+      <div
+        ref={trackRef}
+        onScroll={onScroll}
+        className="flex snap-x snap-mandatory overflow-x-auto scroll-smooth [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {banners.map((banner, index) => (
+          <Link
+            key={banner.id}
+            href={banner.href}
+            aria-label={banner.alt}
+            className="relative aspect-video w-full shrink-0 snap-center"
+          >
+            <Image
+              src={banner.image}
+              alt={banner.alt}
+              fill
+              priority={index === 0}
+              sizes="100vw"
+              className="object-cover"
+            />
+          </Link>
+        ))}
       </div>
 
       {banners.length > 1 && (
-        <div className="mt-3 flex items-center justify-center gap-2">
-          {banners.map((banner, index) => (
-            <button
-              key={banner.id}
-              onClick={() => goTo(index)}
-              aria-label={`Show banner ${index + 1}`}
-              aria-current={active === index}
-              className={`h-2.5 rounded-full transition-all duration-300 ${
-                active === index
-                  ? "w-8 bg-brand-gold"
-                  : "w-2.5 bg-brand-muted/40 hover:bg-brand-muted"
-              }`}
-            />
-          ))}
-        </div>
+        <>
+          <button
+            onClick={() => goTo((active - 1 + banners.length) % banners.length)}
+            className="absolute left-3 top-1/2 hidden h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-white/20 bg-black/60 text-white backdrop-blur-sm transition hover:bg-brand-gold hover:text-black md:grid lg:left-6"
+            aria-label="Previous banner"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+          <button
+            onClick={() => goTo((active + 1) % banners.length)}
+            className="absolute right-3 top-1/2 hidden h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-white/20 bg-black/60 text-white backdrop-blur-sm transition hover:bg-brand-gold hover:text-black md:grid lg:right-6"
+            aria-label="Next banner"
+          >
+            <ChevronRight className="h-5 w-5" />
+          </button>
+
+          {/* The dots sit on the banner itself, in the corner, so they take no
+              row of their own and cover none of its lettering. */}
+          <div className="absolute bottom-1.5 right-2 flex items-center gap-1.5 rounded-full bg-black/45 px-2 py-1 sm:bottom-3 sm:right-4 sm:gap-2 sm:px-3 sm:py-1.5">
+            {banners.map((banner, index) => (
+              <button
+                key={banner.id}
+                onClick={() => goTo(index)}
+                aria-label={`Show banner ${index + 1}`}
+                aria-current={active === index}
+                className={`h-1.5 rounded-full transition-all duration-300 sm:h-2.5 ${
+                  active === index
+                    ? "w-4 bg-brand-gold sm:w-7"
+                    : "w-1.5 bg-white/70 hover:bg-white sm:w-2.5"
+                }`}
+              />
+            ))}
+          </div>
+        </>
       )}
-      </div>
     </section>
   );
 }

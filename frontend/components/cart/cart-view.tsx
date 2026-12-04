@@ -124,6 +124,13 @@ export function CartView() {
                   ) : (
                     <p className="mt-2 text-sm text-porcelain/60">{product.material}</p>
                   )}
+                  {product.offer ? (
+                    <p className="mt-2 text-xs font-bold uppercase tracking-luxury text-gold-light">
+                      {product.offer.type === "bogo"
+                        ? `Buy 1 Get 1 · +${quantity} free of this piece`
+                        : product.offer.label}
+                    </p>
+                  ) : null}
                   {size && (
                     <p className="mt-2 text-xs uppercase tracking-luxury text-porcelain/70">
                       Size: <span className="text-gold-light">{size}</span>

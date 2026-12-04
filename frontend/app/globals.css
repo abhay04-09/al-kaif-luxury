@@ -207,15 +207,28 @@ select {
   }
 }
 
-/* The home page's product boxes scroll without a visible scrollbar; the
-   fading edge and the arrow below them show that there is more. */
-.scroll-box {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+
+/* The blinking tag on a category with a running offer. */
+.offer-badge {
+  white-space: nowrap;
+  border-radius: 9999px;
+  background: #8b0000;
+  color: #fff;
+  padding: 2px 8px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  animation: offer-blink 1.2s ease-in-out infinite;
 }
-.scroll-box::-webkit-scrollbar {
-  display: none;
+
+@keyframes offer-blink {
+  50% {
+    opacity: 0.25;
+  }
 }
-.scroll-box > div > * {
-  scroll-snap-align: start;
+
+@media (prefers-reduced-motion: reduce) {
+  .offer-badge {
+    animation: none;
+  }
 }

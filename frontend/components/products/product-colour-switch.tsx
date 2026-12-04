@@ -84,6 +84,13 @@ export function ProductColourSwitch({
               </>
             ) : null}
           </div>
+          {product.offer ? (
+            <p className="mt-3 inline-block rounded-full bg-[#8B0000] px-3 py-1 text-xs font-bold uppercase tracking-wide text-white">
+              {product.offer.type === "bogo"
+                ? "Buy 1 Get 1 Free · you get 2 of this piece"
+                : product.offer.label}
+            </p>
+          ) : null}
           <p className="mt-2 text-xs text-mist">Inclusive of all taxes</p>
           <ColourOptions current={product} options={options} onSelect={choose} />
 

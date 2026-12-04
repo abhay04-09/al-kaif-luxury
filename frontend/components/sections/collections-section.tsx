@@ -16,7 +16,7 @@ const collectionsList = [
   },
   {
     id: "classic-bangles",
-    title: "CLASSIC BANGLES AND BRACELETS",
+    title: "CLASSIC BANGLES",
     image: "/media/classic-bangles.png",
     link: "/products?category=jewellery&subcategory=bangles"
   },
@@ -48,7 +48,7 @@ export function CollectionsSection() {
 
 
   return (
-    <section id="collections" className="w-full bg-obsidian py-16 sm:py-24 px-4 sm:px-6 lg:px-8">
+    <section id="collections" className="w-full overflow-hidden bg-obsidian py-16 sm:py-24 px-4 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
         {/* Section Header */}
         <div className="mb-10 flex flex-row items-center justify-between border-b border-white/10 pb-6">

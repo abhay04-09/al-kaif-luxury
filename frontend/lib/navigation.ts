@@ -9,7 +9,9 @@ export interface NavItem {
 export const primaryNavigation: NavItem[] = [
   { label: "Necklace Sets", href: "/products?category=jewellery&subcategory=necklaces" },
   { label: "Earrings", href: "/products?category=jewellery&subcategory=earrings" },
-  { label: "Bangles & Kadas", href: "/products?category=jewellery&subcategory=bangles" },
+  { label: "Bangles", href: "/products?category=jewellery&subcategory=bangles" },
+  { label: "Bracelets", href: "/products?category=jewellery&subcategory=bracelets" },
   { label: "Chokers", href: "/products?category=jewellery&subcategory=choker-set" },
+  { label: "Combo Sets", href: "/products?collection=sets" },
   { label: "Combo Offers", href: "/combos" }
 ];

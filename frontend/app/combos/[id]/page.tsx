@@ -27,7 +27,7 @@ export default async function ComboPage({ params }: ComboPageProps) {
     .map((product) => ({
       id: product.id,
       name: product.name,
-      price: product.price,
+      price: product.basePrice ?? product.price,
       image: product.image,
       kind: product.subcategory ?? "",
       sizes: product.sizes

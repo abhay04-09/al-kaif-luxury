@@ -48,7 +48,7 @@ export default async function CombosPage() {
               const pool = combo.productIds
                 .map((id) => byId.get(id))
                 .filter((piece) => piece !== undefined);
-              const prices = pool.map((piece) => piece.price).sort((a, b) => b - a);
+              const prices = pool.map((piece) => piece.basePrice ?? piece.price).sort((a, b) => b - a);
               // The most the same number of pieces could be worth: the honest
               // ceiling of "up to", never a figure that cannot be reached.
               const bestWorth = prices.slice(0, combo.pieces).reduce((a, b) => a + b, 0);

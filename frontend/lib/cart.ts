@@ -109,7 +109,7 @@ function comboLine(
     (!offersLoaded || (offer !== undefined && offer.pieces === saved.picks.length));
 
   const price = offer?.price ?? saved.price;
-  const worth = chosen.reduce((sum, { product }) => sum + (product?.price ?? 0), 0);
+  const worth = chosen.reduce((sum, { product }) => sum + (product?.basePrice ?? product?.price ?? 0), 0);
   const first = chosen.find(({ product }) => product)?.product;
 
   const product: Product = {

@@ -12,7 +12,7 @@ export function ComboCard({ combo, byId }: { combo: Combo; byId: Map<string, Pro
   // The most the same number of pieces could be worth: the honest ceiling of
   // "up to", never a figure that cannot be reached.
   const bestWorth = pool
-    .map((piece) => piece.price)
+    .map((piece) => piece.basePrice ?? piece.price)
     .sort((a, b) => b - a)
     .slice(0, combo.pieces)
     .reduce((a, b) => a + b, 0);
