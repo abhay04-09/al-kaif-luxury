@@ -338,9 +338,26 @@ const ComboForm: React.FC<{
     const q = query.trim().toLowerCase();
     if (!q) return [];
     return products
-      .filter(p => !form.productIds.includes(p.id) && `${p.name} ${p.sku}`.toLowerCase().includes(q))
+      .filter(p => !form.productIds.includes(p.id) && (p.sku ?? '').toLowerCase().includes(q))
       .slice(0, 12);
   }, [products, query, form.productIds]);
+
+  const addPiece = (id: string) => {
+    setForm(f => ({ ...f, productIds: [...f.productIds, id] }));
+    setQuery('');
+  };
+
+  /** Enter adds the code typed: the exact one, or the only one that matches. */
+  const addByCode = (event: React.KeyboardEvent) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault(); // not a save of the whole combo
+    const q = query.trim().toLowerCase();
+    if (!q) return;
+    const found =
+      matches.find(p => p.sku.toLowerCase() === q) ?? (matches.length === 1 ? matches[0] : null);
+    if (found) addPiece(found.id);
+    else toast.error(matches.length ? 'Several codes match — type the full code or pick one' : 'No piece with that code (or it is already added)');
+  };
 
   const toggleCategory = (id: string) =>
     setForm(f => ({
@@ -424,8 +441,8 @@ const ComboForm: React.FC<{
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-[#B8860B] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
-                value={query} onChange={e => setQuery(e.target.value)}
-                placeholder="Search a piece by name or code to add it"
+                value={query} onChange={e => setQuery(e.target.value)} onKeyDown={addByCode}
+                placeholder="Type the SKU code and press Enter"
                 className={`${input} pl-9`}
               />
             </div>
@@ -435,11 +452,12 @@ const ComboForm: React.FC<{
                   <li key={p.id}>
                     <button
                       type="button"
-                      onClick={() => { setForm(f => ({ ...f, productIds: [...f.productIds, p.id] })); setQuery(''); }}
+                      onClick={() => addPiece(p.id)}
+                      title={p.name}
                       className="w-full flex items-center gap-3 p-2 text-left hover:bg-[#FBF9F5]"
                     >
                       <img src={p.image} alt="" className="w-8 h-8 object-cover rounded-xs" />
-                      <span className="flex-1 truncate">{p.name}</span>
+                      <span className="flex-1 truncate font-medium">{p.sku || p.name}</span>
                       <span className="text-[#6B7280]">{inr(p.priceINR)}</span>
                     </button>
                   </li>
@@ -450,7 +468,7 @@ const ComboForm: React.FC<{
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {form.productIds.map(id => (
                   <span key={id} className="inline-flex items-center gap-1.5 bg-[#FBF9F5] border border-[#EAE5D9] rounded-full pl-3 pr-1.5 py-1">
-                    {byId.get(id)?.name ?? id}
+                    <span title={byId.get(id)?.name}>{byId.get(id)?.sku || byId.get(id)?.name || id}</span>
                     <button
                       type="button" aria-label="Remove"
                       onClick={() => setForm(f => ({ ...f, productIds: f.productIds.filter(x => x !== id) }))}
