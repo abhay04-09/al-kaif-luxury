@@ -15,6 +15,8 @@ import { ReviewsPage } from './pages/Reviews';
 import { CombosPage } from './pages/Combos';
 import { PricingPage } from './pages/Pricing';
 import { OffersPage } from './pages/Offers';
+import { GuidePanel } from './components/GuidePanel';
+import { GUIDES } from './guides';
 
 type Tab = 'dashboard' | 'products' | 'archived' | 'categories' | 'orders' | 'pricing' | 'offers' | 'combos' | 'customers' | 'reviews' | 'subscribers' | 'settings';
 
@@ -154,7 +156,8 @@ export const App: React.FC = () => {
       </aside>
 
       {/* Main content */}
-      <main className="flex-1 p-6 md:p-10 overflow-x-hidden">
+      <main className="flex-1 p-6 pt-12 md:p-10 md:pt-12 overflow-x-hidden">
+        <GuidePanel key={`guide-${tab}`} guide={GUIDES[tab]} />
         {tab === 'dashboard' && <DashboardPage onNavigate={t => setTab(t as Tab)} />}
         {tab === 'products' && <ProductsPage
             key="live"
