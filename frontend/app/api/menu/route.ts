@@ -36,5 +36,15 @@ export async function GET() {
     badges[product.subcategory] ??= product.offer.label.replace("EXTRA ", "");
   }
 
-  return NextResponse.json({ groups, badges });
+  // The API not answering looks like an empty shop. That must not be cached.
+  if (groups.length === 0) {
+    return NextResponse.json({ error: "Menu unavailable" }, { status: 503 });
+  }
+
+  // The whole catalogue takes seconds to read, so the finished menu is kept at
+  // the edge: a phone gets the last copy at once while a new one is made behind it.
+  return NextResponse.json(
+    { groups, badges },
+    { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=86400" } }
+  );
 }

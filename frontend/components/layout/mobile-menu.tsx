@@ -31,25 +31,19 @@ export function MobileMenu({ open, onClose, isAdmin }: MobileMenuProps) {
 
   useEffect(() => setMounted(true), []);
 
-  // Asked for afresh each time the menu opens, so a category added in the
-  // admin panel appears without a reload.
+  // Fetched as the page loads on a narrow screen, so the list is already there
+  // when the menu is first opened, and asked for again on each opening so a
+  // category added in the admin panel appears without a reload.
   useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
+    if (!open && !window.matchMedia("(max-width: 1279px)").matches) return;
     setFailed(false);
     fetch("/api/menu")
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
       .then((data: { groups: MenuGroup[]; badges?: Record<string, string> }) => {
-        if (cancelled) return;
         setGroups(data.groups);
         setBadges(data.badges ?? {});
       })
-      .catch(() => {
-        if (!cancelled) setFailed(true);
-      });
-    return () => {
-      cancelled = true;
-    };
+      .catch(() => setFailed(true));
   }, [open]);
 
   // The page behind stays still while the menu is over it.
