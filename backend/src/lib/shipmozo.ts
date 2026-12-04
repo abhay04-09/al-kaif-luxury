@@ -119,7 +119,8 @@ export async function pushOrder(
     name: item.product?.name ?? 'Jewellery',
     sku: item.product?.sku || item.product?.id || 'PIECE',
     quantity: String(item.quantity),
-    unit_price: String(item.product?.priceINR ?? 0),
+    // A free piece still has to carry a value for the courier's form.
+    unit_price: String(Math.max(1, item.product?.priceINR ?? 0)),
   }));
 
   // Jewellery is light; the parcel is mostly box. A default keeps the courier

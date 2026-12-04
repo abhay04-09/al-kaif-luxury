@@ -21,6 +21,7 @@ import {
   TIER_IDS,
 } from './lib/settings';
 import { quoteShipping } from './lib/shipping';
+import { getOffers, offerFor, percentOff, saveOffers } from './lib/offers';
 import {
   cancelShipment,
   getQuotes,
@@ -45,6 +46,8 @@ const app = new Hono<{ Bindings: Env }>();
 const ALLOWED_ORIGINS = [
   'https://www.alkaif.in',
   'https://alkaif.in',
+  // The storefront on Cloudflare Workers.
+  'https://al-kaiff-store.adpatel8376.workers.dev',
   'https://al-kaiff-admin.pages.dev',
   'http://localhost:3000',
   'http://localhost:3001',
@@ -789,11 +792,48 @@ async function priceItems(env: Env, items: IncomingItem[]) {
     selectedSize?: string;
   }[] = [];
 
+  // Category offers apply to pieces bought on their own, never inside a combo.
+  const offers = singles.length > 0 ? await getOffers(env) : [];
+  const tiers = offers.length > 0 ? await getPriceTierSettings(env) : null;
+
   for (const i of singles) {
     const product = available(byId.get(i.productId), i.productId);
     const quantity = Math.max(1, Math.min(50, Math.floor(Number(i.quantity) || 1)));
-    want(product.id, quantity);
-    lines.push({ product, quantity, selectedMetal: i.selectedMetal, selectedSize: i.selectedSize });
+    const line = { quantity, selectedMetal: i.selectedMetal, selectedSize: i.selectedSize };
+    const tier = tiers ? TIER_IDS[priceTierOf(product.priceINR, tiers)] : null;
+    const offer = tier
+      ? offerFor(offers, product.subcategory, tier as 'classic' | 'standard' | 'premium')
+      : null;
+
+    if (offer?.type === 'percent') {
+      want(product.id, quantity);
+      lines.push({
+        ...line,
+        product: {
+          ...product,
+          name: `${product.name} (${offer.value}% OFF)`,
+          priceINR: percentOff(product.priceINR, offer.value),
+          priceUSD: product.priceUSD ? percentOff(product.priceUSD, offer.value) : product.priceUSD,
+        },
+      });
+    } else if (offer?.type === 'bogo') {
+      // Each one bought brings another of the same piece, so twice as many
+      // leave the shelf. The free ones are their own line, at nothing.
+      want(product.id, quantity * 2);
+      lines.push({ ...line, product });
+      lines.push({
+        ...line,
+        product: {
+          ...product,
+          name: `${product.name} (Free - Buy 1 Get 1)`,
+          priceINR: 0,
+          priceUSD: 0,
+        },
+      });
+    } else {
+      want(product.id, quantity);
+      lines.push({ ...line, product });
+    }
   }
 
   for (const bundle of bundles) {
@@ -1316,6 +1356,23 @@ app.delete('/api/combos/:id', requireAdmin, async c => {
   if (error) throw new Error(error.message);
   if (!data) return c.json({ error: 'Combo not found' }, 404);
   return c.json({ success: true });
+});
+
+/** Public: the offers running now, so the shop can show them. */
+app.get('/api/offers', async c =>
+  c.json((await getOffers(c.env)).filter(o => o.active))
+);
+
+app.get('/api/settings/offers', requireAdmin, async c => c.json(await getOffers(c.env)));
+
+/** The panel sends the whole list; it is checked and stored as one. */
+app.put('/api/settings/offers', requireAdmin, async c => {
+  const body = await c.req.json().catch(() => null);
+  try {
+    return c.json(await saveOffers(c.env, body));
+  } catch (err: any) {
+    throw new CartError(err?.message ?? 'Could not save the offers');
+  }
 });
 
 app.get('/api/tiers', async c => {
