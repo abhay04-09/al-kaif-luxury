@@ -98,7 +98,11 @@ export function ProductColourSwitch({
 
           {/* Why shop here. The first two repeat the shop's own copy; the rest
               are TODO placeholders, see lib/product-benefits.ts */}
-          <ul className="mt-5 grid grid-cols-3 gap-2">
+          <ul
+            className={`mt-5 grid gap-2 ${PRODUCT_BENEFITS.length >= 3 ? "grid-cols-3" : "grid-cols-2"} ${
+              PRODUCT_BENEFITS.length === 0 ? "hidden" : ""
+            }`}
+          >
             {PRODUCT_BENEFITS.map((benefit) => (
               <li
                 className="flex flex-col items-center gap-1.5 border border-brand-border bg-brand-surface px-2 py-3 text-center text-[11px] font-medium leading-tight text-brand-text"

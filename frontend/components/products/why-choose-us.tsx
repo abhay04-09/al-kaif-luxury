@@ -2,6 +2,7 @@ import { WHY_CHOOSE_US } from "@/lib/product-benefits";
 
 /** A small table under the product, laid out like the one on the reference site. */
 export function WhyChooseUs() {
+  if (WHY_CHOOSE_US.length === 0) return null;
   return (
     <section aria-label="Why choose us" className="mt-16">
       <h2 className="text-center font-serif text-2xl font-bold text-brand-text sm:text-3xl">
