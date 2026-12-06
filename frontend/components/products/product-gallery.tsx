@@ -44,7 +44,28 @@ export function ProductGallery({ images, alt }: { images: string[]; alt: string 
   }
 
   return (
-    <div>
+    <div className="lg:grid lg:grid-cols-[4.5rem_1fr] lg:gap-4">
+      {/* The small pictures, down the side on a desktop. */}
+      {images.length > 1 ? (
+        <div className="hidden max-h-[40rem] flex-col gap-3 overflow-y-auto lg:flex [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {images.map((image, index) => (
+            <button
+              aria-label={`Show image ${index + 1} of ${images.length}`}
+              aria-current={activeIndex === index}
+              className={`relative aspect-[4/5] w-full shrink-0 overflow-hidden border-2 bg-white transition ${
+                activeIndex === index ? "border-brand-gold" : "border-transparent hover:border-brand-border"
+              }`}
+              key={image}
+              onClick={() => goTo(index)}
+              type="button"
+            >
+              <Image alt="" className="object-cover" fill sizes="72px" src={image} />
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="min-w-0">
       <div className="relative">
         <div
           ref={scrollRef}
@@ -54,7 +75,7 @@ export function ProductGallery({ images, alt }: { images: string[]; alt: string 
           {images.map((image, index) => (
             <button
               aria-label={`Zoom image ${index + 1} of ${images.length}`}
-              className="group relative aspect-[4/5] w-full shrink-0 cursor-zoom-in snap-center overflow-hidden rounded-2xl border border-white/10 bg-onyx"
+              className="group relative aspect-[4/5] w-full shrink-0 cursor-zoom-in snap-center overflow-hidden border border-brand-border bg-white"
               key={image}
               onClick={() => {
                 setActiveIndex(index);
@@ -102,7 +123,7 @@ export function ProductGallery({ images, alt }: { images: string[]; alt: string 
       </div>
 
       {images.length > 1 ? (
-        <div className="mt-4 flex items-center justify-center gap-2">
+        <div className="mt-4 flex items-center justify-center gap-2 lg:hidden">
           {images.map((image, index) => (
             <button
               aria-label={`Show image ${index + 1} of ${images.length}`}
@@ -118,6 +139,8 @@ export function ProductGallery({ images, alt }: { images: string[]; alt: string 
           ))}
         </div>
       ) : null}
+
+      </div>
 
       <ProductZoomModal
         alt={alt}

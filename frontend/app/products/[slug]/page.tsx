@@ -1,4 +1,5 @@
 ﻿import { notFound } from "next/navigation";
+import { Footer } from "@/components/layout/footer";
 import { Navbar } from "@/components/layout/navbar";
 import { ProductColourSwitch } from "@/components/products/product-colour-switch";
 import { ProductRail } from "@/components/products/product-rail";
@@ -91,7 +92,22 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
     <>
       <ScrollToTopOnOpen />
       <Navbar />
-      <main className="mx-auto min-h-screen max-w-7xl px-5 pb-24 pt-16 sm:px-8 lg:px-10">
+      {product.offer ? (
+        <div
+          aria-label={product.offer.label}
+          className="overflow-hidden bg-brand-gold py-3 text-white"
+          role="img"
+        >
+          <div className="marquee-track flex w-max gap-16 pr-16 whitespace-nowrap font-serif text-lg font-bold sm:text-2xl">
+            {Array.from({ length: 8 }).map((_, index) => (
+              <span aria-hidden="true" key={index}>
+                {product.offer!.label}
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      <main className="mx-auto min-h-screen max-w-7xl px-5 pb-24 pt-8 sm:px-8 sm:pt-12 lg:px-10">
         <ProductColourSwitch
           adminUrl={isAdmin ? ADMIN_URL : null}
           initialId={product.id}
@@ -105,10 +121,11 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
           summary={summary}
         />
 
-        <ProductRail products={similarProducts} title="Similar pieces" />
+        <ProductRail products={similarProducts} title="You may also like" />
         <ProductRail products={featuredProducts} title="Featured pieces" />
         <div className="mt-12" />
       </main>
+      <Footer />
     </>
   );
 }

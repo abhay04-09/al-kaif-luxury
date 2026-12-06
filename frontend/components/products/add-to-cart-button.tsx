@@ -105,7 +105,7 @@ export function AddToCartButton({ product }: AddToCartButtonProps) {
 
       <div className="flex flex-wrap items-center gap-3">
         <button
-          className="inline-flex min-h-12 items-center justify-center gap-3 rounded-full bg-brand-gold px-7 py-3 text-xs font-bold uppercase tracking-luxury text-black transition duration-300 hover:bg-brand-gold-hover shadow-lg"
+          className="inline-flex min-h-12 flex-1 items-center justify-center gap-3 bg-brand-text px-7 py-3 text-xs font-bold uppercase tracking-luxury text-[#D4AF37] transition duration-300 hover:opacity-90"
           onClick={addToCart}
           type="button"
         >
@@ -123,7 +123,7 @@ export function AddToCartButton({ product }: AddToCartButtonProps) {
         )}
 
         <button
-          className="inline-flex min-h-12 items-center justify-center gap-3 rounded-full border border-brand-gold px-7 py-3 text-xs font-bold uppercase tracking-luxury text-brand-gold transition duration-300 hover:bg-brand-gold hover:text-black shadow-lg"
+          className="inline-flex min-h-12 flex-1 items-center justify-center gap-3 border border-brand-text px-7 py-3 text-xs font-bold uppercase tracking-luxury text-brand-text transition duration-300 hover:bg-brand-text hover:text-[#D4AF37]"
           onClick={buyNow}
           type="button"
         >

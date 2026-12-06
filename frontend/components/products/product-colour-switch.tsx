@@ -5,6 +5,9 @@ import { AddToCartButton } from "@/components/products/add-to-cart-button";
 import { ColourOptions } from "@/components/products/colour-options";
 import { ProductGallery } from "@/components/products/product-gallery";
 import { ProductInfoTabs } from "@/components/products/product-info-tabs";
+import { PRODUCT_BENEFITS } from "@/lib/product-benefits";
+import { StickyBuyBar } from "@/components/products/sticky-buy-bar";
+import { WhyChooseUs } from "@/components/products/why-choose-us";
 import { ShareButton } from "@/components/products/share-button";
 import { formatPrice } from "@/lib/products";
 import type { Product } from "@/types/product";
@@ -66,50 +69,66 @@ export function ProductColourSwitch({
             ) : null}
             <ShareButton path={`/products/${product.slug}`} title={product.name} />
           </div>
-          <h1 className="mt-3 font-serif text-[1.35rem] leading-snug text-porcelain sm:mt-4 sm:text-3xl lg:text-5xl">
+          <h1 className="mt-3 font-serif text-2xl font-bold leading-snug text-brand-text sm:mt-4 sm:text-3xl">
             {product.name}
           </h1>
           {/* The MRP is only shown when the shop has set one that is genuinely
               higher; otherwise the price stands on its own. */}
-          <div className="mt-6 flex flex-wrap items-baseline gap-3">
-            <p className="text-2xl text-porcelain">{formatPrice(product.price)}</p>
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <p className="text-2xl font-bold text-brand-ruby">{formatPrice(product.price)}</p>
             {product.mrp && product.mrp > product.price ? (
               <>
-                <p className="text-base text-porcelain/50 line-through">
+                <p className="text-base text-brand-muted line-through">
                   {formatPrice(product.mrp)}
                 </p>
-                <p className="text-[0.7rem] uppercase tracking-luxury text-gold-light">
-                  {Math.round(((product.mrp - product.price) / product.mrp) * 100)}% off
+                <p className="bg-[#8B0000] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white">
+                  SAVE {Math.round(((product.mrp - product.price) / product.mrp) * 100)}%
                 </p>
               </>
             ) : null}
           </div>
+          <p className="mt-2 text-xs text-brand-muted">Inclusive of all taxes</p>
           {product.offer ? (
-            <p className="mt-3 inline-block rounded-full bg-[#8B0000] px-3 py-1 text-xs font-bold uppercase tracking-wide text-white">
+            <p className="mt-4 border border-dashed border-[#8B0000] bg-[#8B0000]/5 px-4 py-3 text-sm font-bold text-[#8B0000]">
               {product.offer.type === "bogo"
-                ? "Buy 1 Get 1 Free · you get 2 of this piece"
+                ? "Buy 1 Get 1 Free — you get 2 of this piece"
                 : product.offer.label}
             </p>
           ) : null}
-          <p className="mt-2 text-xs text-mist">Inclusive of all taxes</p>
+
+          {/* Why shop here. The first two repeat the shop's own copy; the rest
+              are TODO placeholders, see lib/product-benefits.ts */}
+          <ul className="mt-5 grid grid-cols-3 gap-2">
+            {PRODUCT_BENEFITS.map((benefit) => (
+              <li
+                className="flex flex-col items-center gap-1.5 border border-brand-border bg-brand-surface px-2 py-3 text-center text-[11px] font-medium leading-tight text-brand-text"
+                key={benefit}
+              >
+                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-brand-gold" />
+                {benefit}
+              </li>
+            ))}
+          </ul>
           <ColourOptions current={product} options={options} onSelect={choose} />
 
-          <div className="mt-8">
+          <div className="mt-8" id="buy-buttons">
             {/* Keyed by piece, so a size chosen for one colour is not carried to the next. */}
             <AddToCartButton key={product.id} product={product} />
           </div>
           {/* Available or sold out, and nothing more: the shop's count of what
               is on the shelf is not shown to clients. */}
-          <p className="mt-6 text-sm text-porcelain/60">
+          <p className="mt-6 text-sm text-brand-muted">
             Availability:{" "}
             {!product.inStock || product.stockQuantity === 0 ? (
-              <span className="text-porcelain/45">Sold out</span>
+              <span className="text-brand-muted">Sold out</span>
             ) : (
               <span className="text-gold-light">In stock</span>
             )}
           </p>
         </div>
       </section>
+      <StickyBuyBar product={product} watchId="buy-buttons" />
+      <WhyChooseUs />
       <ProductInfoTabs
         key={product.id}
         description={product.description}
