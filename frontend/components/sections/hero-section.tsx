@@ -7,7 +7,18 @@ import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 
 // The home page banners. To change one, drop the image in public/banners and
 // edit this list; the whole banner is a link to `href`.
-const banners = [
+//
+// Sizes follow the reference site: `image` is the wide desktop banner, about
+// 1440 x 555 px (roughly 2.6 : 1). `mobileImage` is optional, a portrait picture
+// about 780 x 1040 px (3 : 4) shown on phones; a banner without one keeps its
+// wide picture on a phone, so nothing is ever cropped badly.
+const banners: {
+  id: string;
+  image: string;
+  mobileImage?: string;
+  alt: string;
+  href: string;
+}[] = [
   {
     id: "earring-edit",
     image: "/banners/elegance-in-every-detail.webp",
@@ -72,8 +83,7 @@ export function HeroSection() {
 
   return (
     // Edge to edge and flush against the header: no side gaps, no peeking
-    // neighbours. Each banner keeps its own 16:9 shape so no lettering on it
-    // is ever cropped away.
+    // neighbours. Wide and shallow on a desktop, as on the reference site.
     <section
       className="relative w-full"
       aria-roledescription="carousel"
@@ -93,7 +103,9 @@ export function HeroSection() {
             key={banner.id}
             href={banner.href}
             aria-label={banner.alt}
-            className="relative aspect-video w-full shrink-0 snap-center"
+            className={`relative w-full shrink-0 snap-center md:aspect-[1440/555] ${
+              banner.mobileImage ? "aspect-[3/4]" : "aspect-video"
+            }`}
           >
             <Image
               src={banner.image}
@@ -101,8 +113,18 @@ export function HeroSection() {
               fill
               priority={index === 0}
               sizes="100vw"
-              className="object-cover"
+              className={`object-cover ${banner.mobileImage ? "hidden md:block" : ""}`}
             />
+            {banner.mobileImage ? (
+              <Image
+                src={banner.mobileImage}
+                alt={banner.alt}
+                fill
+                priority={index === 0}
+                sizes="100vw"
+                className="object-cover md:hidden"
+              />
+            ) : null}
           </Link>
         ))}
       </div>
