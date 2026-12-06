@@ -17,6 +17,7 @@ import { AlKaifMark } from "@/components/brand/al-kaif-mark";
 import { useSession } from "@/components/auth/session-provider";
 import { useCartCount } from "@/lib/use-cart-count";
 import { MobileMenu } from "@/components/layout/mobile-menu";
+import { AnnouncementBar, type Announcement } from "@/components/layout/announcement-bar";
 
 const searchPlaceholders = [
   "Search for necklaces, earrings, bangles, rings...",
@@ -34,13 +35,31 @@ export function Navbar() {
   const cartCount = useCartCount();
   // Which categories have a running offer, for the blinking tag on their link.
   const [badges, setBadges] = useState<Record<string, string>>({});
+  const [categoryNames, setCategoryNames] = useState<Record<string, string>>({});
 
   useEffect(() => {
     fetch("/api/menu")
       .then((res) => (res.ok ? res.json() : null))
-      .then((data) => setBadges(data?.badges ?? {}))
+      .then((data) => {
+        setBadges(data?.badges ?? {});
+        const names: Record<string, string> = {};
+        for (const group of data?.groups ?? []) {
+          for (const child of group.children ?? []) names[child.id] = child.name;
+        }
+        setCategoryNames(names);
+      })
       .catch(() => undefined);
   }, []);
+
+  // One line for every category with an offer running, so the strip above the
+  // header always says what is on. Nothing is made up: no offer, no line.
+  const announcements: Announcement[] = [
+    { text: "Welcome to AL-KAIF — shop the latest jewellery" },
+    ...Object.entries(badges).map(([id, label]) => ({
+      text: `${label === "B1G1 FREE" ? "Buy 1 Get 1 Free" : label} on ${categoryNames[id] ?? id}, Shop Now`,
+      href: `/products?category=jewellery&subcategory=${id}`
+    }))
+  ];
 
   const router = useRouter();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -140,6 +159,8 @@ export function Navbar() {
 
   return (
     <header className="sticky top-0 z-50 bg-brand-surface/95 border-b border-brand-border backdrop-blur-md transition-colors duration-300">
+      <AnnouncementBar messages={announcements} />
+
       {/* Navigation Header Bar */}
       <nav
         aria-label="Primary navigation"
@@ -169,7 +190,7 @@ export function Navbar() {
             <Link
               href="/"
               aria-label="AL-KAIF Home"
-              className="shrink-0 flex items-center transition hover:opacity-90"
+              className="absolute left-1/2 top-1/2 flex shrink-0 -translate-x-1/2 -translate-y-1/2 items-center transition hover:opacity-90 xl:static xl:translate-x-0 xl:translate-y-0"
               ref={logoRef}
             >
               <AlKaifMark className="h-11 sm:h-14 lg:h-16 w-auto shrink-0 drop-shadow-sm" />
@@ -242,7 +263,7 @@ export function Navbar() {
           <Link
             href="/products"
             aria-label="Wishlist"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-brand-text transition hover:bg-brand-bg hover:text-[#8B0000]"
+            className="hidden h-9 w-9 items-center justify-center rounded-full text-brand-text transition hover:bg-brand-bg hover:text-[#8B0000] sm:inline-flex"
             title="Wishlist"
           >
             <Heart className="h-4 w-4 hover:fill-[#8B0000]" strokeWidth={1.8} />
@@ -251,7 +272,7 @@ export function Navbar() {
           {/* Account Icon */}
           <Link
             aria-label={isLoggedIn ? "My account" : "Sign in"}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-brand-text transition hover:bg-brand-bg hover:text-brand-gold"
+            className="hidden h-9 w-9 items-center justify-center rounded-full text-brand-text transition hover:bg-brand-bg hover:text-brand-gold sm:inline-flex"
             href={isLoggedIn ? "/profile" : "/login"}
             title={isLoggedIn ? "My Profile" : "Sign In"}
           >
@@ -351,7 +372,7 @@ export function Navbar() {
         </div>
       </nav>
 
-      <MobileMenu isAdmin={isAdmin} onClose={closeMenu} open={isMenuOpen} />
+      <MobileMenu isAdmin={isAdmin} isLoggedIn={isLoggedIn} onClose={closeMenu} open={isMenuOpen} />
     </header>
   );
 }

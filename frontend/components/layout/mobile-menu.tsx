@@ -17,13 +17,14 @@ type MobileMenuProps = {
   open: boolean;
   onClose: () => void;
   isAdmin: boolean;
+  isLoggedIn: boolean;
 };
 
 const rowClass =
   "flex min-h-14 items-center justify-between gap-4 border-b border-brand-border text-xs font-medium uppercase tracking-luxury text-brand-text transition hover:text-brand-gold";
 
 /** The phone menu: a full page that slides in from the left. */
-export function MobileMenu({ open, onClose, isAdmin }: MobileMenuProps) {
+export function MobileMenu({ open, onClose, isAdmin, isLoggedIn }: MobileMenuProps) {
   const [mounted, setMounted] = useState(false);
   const [groups, setGroups] = useState<MenuGroup[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -114,6 +115,9 @@ export function MobileMenu({ open, onClose, isAdmin }: MobileMenuProps) {
         </Link>
         <Link className={rowClass} href="/combos" onClick={onClose}>
           Combo Offers
+        </Link>
+        <Link className={rowClass} href={isLoggedIn ? "/profile" : "/login"} onClick={onClose}>
+          {isLoggedIn ? "My Account" : "Log in"}
         </Link>
         {isAdmin && (
           <a className={rowClass} href="https://al-kaiff-admin.pages.dev">
