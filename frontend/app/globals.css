@@ -232,3 +232,20 @@ select {
     animation: none;
   }
 }
+
+/* The gold strip above a collection: its message slides past, slowly. */
+.marquee-track {
+  animation: marquee-slide 40s linear infinite;
+}
+
+@keyframes marquee-slide {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track {
+    animation: none;
+  }
+}

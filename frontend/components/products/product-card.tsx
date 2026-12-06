@@ -15,10 +15,8 @@ type ProductCardProps = {
 export function ProductCard({ product }: ProductCardProps) {
   const [isZoomOpen, setIsZoomOpen] = useState(false);
 
-  // The badge follows the ticks in the admin panel, and nothing else. It used
-  // to be decided by category alone, so every piece of jewellery called itself
-  // a bestseller from the hour it was added — including pieces that had never
-  // been sold. A piece with neither tick simply wears no badge.
+  // This tag follows the ticks in the admin panel, and nothing else. A piece
+  // with neither tick simply wears no tag.
   const badgeLabel = product.isNewArrival
     ? "NEW"
     : product.featured
@@ -31,20 +29,29 @@ export function ProductCard({ product }: ProductCardProps) {
       ? Math.round(((mrp - product.price) / mrp) * 100)
       : 0;
 
+  // What the corner tag says: a running offer first, otherwise the saving.
+  const saveLabel = product.offer?.label ?? (discountPercent > 0 ? `SAVE ${discountPercent}%` : null);
+
   const cardImages = [...new Set([product.image, ...(product.gallery || [])])];
 
   return (
     <>
-      <article className="group h-full flex flex-col justify-between rounded-2xl border border-brand-border bg-brand-card p-3 shadow-sm hover:shadow-xl transition-all duration-300">
-        <Link href={`/products/${product.slug}`} className="block flex-1 flex flex-col">
-          {/* Product Image Container with Top Badge */}
-          <div className="relative aspect-[3/4] w-full overflow-hidden rounded-xl bg-brand-bg/50 p-2 flex items-center justify-center">
-            {/* Product Badge — absent unless the shop has ticked something. */}
-            {product.offer || badgeLabel ? (
-              <span className="absolute left-2.5 top-2.5 z-10 bg-[#8B0000] text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow-sm">
-                {product.offer?.label ?? badgeLabel}
-              </span>
-            ) : null}
+      <article className="group flex h-full flex-col">
+        <Link href={`/products/${product.slug}`} className="flex flex-1 flex-col">
+          {/* The photograph, with its tags in the corners */}
+          <div className="relative aspect-[3/4] w-full overflow-hidden bg-white">
+            <div className="absolute left-0 top-2.5 z-10 flex flex-col items-start gap-1.5">
+              {saveLabel ? (
+                <span className="bg-[#8B0000] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white">
+                  {saveLabel}
+                </span>
+              ) : null}
+              {badgeLabel ? (
+                <span className="bg-brand-text px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[#D4AF37]">
+                  {badgeLabel}
+                </span>
+              ) : null}
+            </div>
 
             {/* Quick Zoom Button */}
             <button
@@ -65,70 +72,48 @@ export function ProductCard({ product }: ProductCardProps) {
               src={product.image}
               alt={product.name}
               fill
-              sizes="(min-width: 768px) 25vw, 50vw"
+              sizes="(min-width: 1024px) 28vw, 50vw"
               className={`object-contain transition-transform duration-500 group-hover:scale-105 ${
                 product.inStock ? "" : "opacity-45 grayscale"
               }`}
             />
 
-          {!product.inStock ? (
-            <div className="absolute inset-x-0 bottom-0 bg-black/85 py-1.5 text-center text-[9px] font-bold uppercase tracking-widest text-white backdrop-blur-xs">
-              Sold Out
-            </div>
-          ) : null}
-        </div>
-
-        {/* Action Button: "Select Model" / "Select Variant" button: border border-brand-border hover:bg-brand-gold hover:text-black transition */}
-        <div className="mt-3">
-          <button
-            type="button"
-            className="w-full rounded-full border border-brand-border bg-brand-surface py-2 px-3 text-[10px] font-bold uppercase tracking-luxury text-brand-text hover:bg-brand-gold hover:text-black transition-colors shadow-xs"
-          >
-            {product.category === "jewellery" ? "SELECT VARIANT" : "SELECT MODEL"}
-          </button>
-        </div>
-
-        {/* Product Title: text-brand-text font-bold uppercase clamped to 2 lines */}
-        <div className="mt-3 flex-1">
-          <p className="text-[9px] font-bold uppercase tracking-widest text-brand-gold mb-1">
-            {product.collection || "AL-KAIF COLLECTION"}
-          </p>
-          <h3 className="font-serif text-xs sm:text-sm font-bold uppercase tracking-tight text-brand-text line-clamp-2 min-h-[32px] leading-snug">
-            {product.name}
-          </h3>
-        </div>
-
-        {/* Pricing Row: Selling Price (text-brand-gold font-extrabold) & Original Price (text-brand-muted line-through) */}
-        <div className="mt-3 pt-2 border-t border-brand-border flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-          <div className="flex items-baseline gap-2">
-            <span className="font-extrabold text-sm text-brand-gold">
-              {formatPrice(product.price)}
-            </span>
-            {discountPercent > 0 ? (
-              <span className="text-[10px] text-brand-muted line-through">
-                {formatPrice(mrp!)}
-              </span>
+            {!product.inStock ? (
+              <div className="absolute inset-x-0 bottom-0 bg-black/85 py-1.5 text-center text-[9px] font-bold uppercase tracking-widest text-white backdrop-blur-xs">
+                Sold Out
+              </div>
             ) : null}
           </div>
 
-          {/* The saving, as a filled oval rather than a tinted rectangle: it is
-              the one thing on the card that should catch the eye after the
-              photograph, and a pale pink box did not. */}
-          {discountPercent > 0 ? (
-            <span className="discount-pill shrink-0 rounded-full bg-[#8B0000] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white shadow-sm">
-              {discountPercent}% OFF
-            </span>
-          ) : null}
-        </div>
-      </Link>
-    </article>
+          {/* Name and price, centred beneath */}
+          <div className="mt-3 flex flex-1 flex-col items-center text-center">
+            <h3 className="line-clamp-2 min-h-[2.5rem] font-serif text-sm font-bold leading-snug text-brand-text sm:text-base">
+              {product.name}
+            </h3>
 
-    <ProductZoomModal
-      alt={product.name}
-      images={cardImages}
-      isOpen={isZoomOpen}
-      onClose={() => setIsZoomOpen(false)}
-    />
-  </>
+            <p className="mt-1.5 flex flex-wrap items-baseline justify-center gap-x-2">
+              <span className="text-sm font-bold text-brand-ruby sm:text-base">
+                {formatPrice(product.price)}
+              </span>
+              {discountPercent > 0 ? (
+                <span className="text-xs text-brand-muted line-through">{formatPrice(mrp!)}</span>
+              ) : null}
+            </p>
+          </div>
+
+          {/* The card opens the piece, where the size and colour are chosen. */}
+          <span className="mt-3 block w-full border border-brand-text bg-brand-text py-2.5 text-center text-[11px] font-bold uppercase tracking-luxury text-[#D4AF37] transition-colors group-hover:bg-transparent group-hover:text-brand-text">
+            Choose options
+          </span>
+        </Link>
+      </article>
+
+      <ProductZoomModal
+        alt={product.name}
+        images={cardImages}
+        isOpen={isZoomOpen}
+        onClose={() => setIsZoomOpen(false)}
+      />
+    </>
   );
 }

@@ -1,4 +1,7 @@
+import Link from "next/link";
 import { Navbar } from "@/components/layout/navbar";
+import { Footer } from "@/components/layout/footer";
+import { SortSelect } from "@/components/products/sort-select";
 import { ProductCard } from "@/components/products/product-card";
 import { getStoreCategories, getStoreProducts, getPriceTiers } from "@/lib/product-service";
 import {
@@ -16,11 +19,53 @@ type ProductsPageProps = {
     query?: string;
     tier?: string;
     collection?: string;
+    sort?: string;
+    availability?: string;
+    page?: string;
   }>;
 };
 
+/** How many pieces a page of the grid holds. */
+const PER_PAGE = 24;
+
+const SORTS = [
+  { value: "newest", label: "Newest first" },
+  { value: "price-low", label: "Price: low to high" },
+  { value: "price-high", label: "Price: high to low" },
+  { value: "name", label: "Name: A to Z" }
+];
+
+/** The links that make up one box of the filter column. */
+type FilterLink = { label: string; href: string; active: boolean; count?: number };
+
+function FilterBox({ title, links }: { title: string; links: FilterLink[] }) {
+  if (links.length < 2) return null;
+  return (
+    <div className="border-b border-brand-border py-5 first:pt-0 last:border-b-0">
+      <h2 className="text-xs font-bold uppercase tracking-luxury text-brand-text">{title}</h2>
+      <ul className="mt-3 space-y-2">
+        {links.map((link) => (
+          <li key={link.label}>
+            <Link
+              aria-current={link.active ? "true" : undefined}
+              className={`flex items-center justify-between gap-3 text-sm transition hover:text-brand-gold ${
+                link.active ? "font-bold text-brand-gold" : "text-brand-muted"
+              }`}
+              href={link.href}
+            >
+              <span>{link.label}</span>
+              {link.count !== undefined ? <span className="text-xs">{link.count}</span> : null}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export default async function ProductsPage({ searchParams }: ProductsPageProps) {
-  const { category, subcategory, search, query, tier, collection } = await searchParams;
+  const { category, subcategory, search, query, tier, collection, sort, availability, page } =
+    await searchParams;
   // "View all" on the home page: the pieces one of its boxes was drawn from.
   const homeCollection = isHomeCollection(collection) ? collection : null;
   const keyword = (search || query || "").toLowerCase().trim();
@@ -94,121 +139,207 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
   else if (homeCollection) heading = HOME_COLLECTION_TITLES[homeCollection];
   else if (activeCategory?.name) heading = activeCategory.name === "Fine Jewellery" ? "AL-KAIF Jewellery Collection" : activeCategory.name;
 
+  // ── Filters, order and pages ────────────────────────────────────────────
+  // With a single category on the shop its types are always on offer, whether
+  // or not the client arrived through one of them.
+  const filterCategory = activeCategory ?? (stockedCategories.length === 1 ? stockedCategories[0] : undefined);
+  const universe = wholeShop ?? allProducts;
+
+  const sortKey = SORTS.some((option) => option.value === sort) ? (sort as string) : "newest";
+  const inStockOnly = availability === "in";
+
+  let listed = inStockOnly ? shownProducts.filter((product) => product.inStock) : shownProducts;
+  if (sortKey === "price-low") listed = [...listed].sort((a, b) => a.price - b.price);
+  else if (sortKey === "price-high") listed = [...listed].sort((a, b) => b.price - a.price);
+  else if (sortKey === "name") listed = [...listed].sort((a, b) => a.name.localeCompare(b.name));
+
+  const pageCount = Math.max(1, Math.ceil(listed.length / PER_PAGE));
+  const pageNumber = Math.min(Math.max(1, Number.parseInt(page ?? "1", 10) || 1), pageCount);
+  const pageItems = listed.slice((pageNumber - 1) * PER_PAGE, pageNumber * PER_PAGE);
+
+  /** This page's address with some of its choices changed; the rest are kept. */
+  const link = (patch: Record<string, string | undefined>) => {
+    const params = new URLSearchParams();
+    const next: Record<string, string | undefined> = {
+      category,
+      subcategory,
+      tier,
+      collection,
+      search: search || query || undefined,
+      sort: sortKey === "newest" ? undefined : sortKey,
+      availability: inStockOnly ? "in" : undefined,
+      ...patch
+    };
+    for (const [key, value] of Object.entries(next)) if (value) params.set(key, value);
+    const text = params.toString();
+    return `/products${text ? `?${text}` : ""}`;
+  };
+
+  const typeLinks: FilterLink[] = filterCategory
+    ? [
+        {
+          label: "All",
+          href: link({ category: filterCategory.id, subcategory: undefined }),
+          active: !subcategory
+        },
+        ...(filterCategory.children ?? [])
+          .map((sub) => ({
+            label: sub.name,
+            href: link({ category: filterCategory.id, subcategory: sub.id }),
+            active: subcategory === sub.id,
+            count: universe.filter(
+              (product) => product.category === filterCategory.id && product.subcategory === sub.id
+            ).length
+          }))
+          .filter((item) => item.count > 0 || item.active)
+      ]
+    : [];
+
+  const classLinks: FilterLink[] =
+    stockedTiers.length > 1
+      ? [
+          { label: "All", href: link({ tier: undefined }), active: !tier },
+          ...stockedTiers.map((band) => ({
+            label: band.name,
+            href: link({ tier: band.id }),
+            active: tier === band.id
+          }))
+        ]
+      : [];
+
+  const availabilityLinks: FilterLink[] = [
+    { label: "All", href: link({ availability: undefined }), active: !inStockOnly },
+    { label: "In stock", href: link({ availability: "in" }), active: inStockOnly }
+  ];
+
+  const filters = (
+    <>
+      <FilterBox links={typeLinks} title="Category" />
+      <FilterBox links={classLinks} title="Price class" />
+      <FilterBox links={availabilityLinks} title="Availability" />
+    </>
+  );
+
+  // The strip of gold above the grid, when something here is on offer.
+  const onOffer = listed.find((product) => product.offer)?.offer;
+  const stripText = onOffer
+    ? onOffer.label === "B1G1 FREE"
+      ? `Buy 1 Get 1 FREE ${heading}`
+      : `${onOffer.label} on ${heading}`
+    : null;
+
+  const sortHrefs = Object.fromEntries(
+    SORTS.map((option) => [option.value, link({ sort: option.value === "newest" ? undefined : option.value })])
+  );
+
   return (
     <>
       <Navbar />
-      <main className="mx-auto min-h-screen max-w-7xl px-5 pb-24 pt-8 sm:px-8 sm:pt-16 lg:px-10">
-        <p className="text-[0.7rem] uppercase tracking-luxury text-gold-light">AL-KAIF Shop</p>
-        <div className="mt-3 flex flex-col gap-4 md:mt-4 md:flex-row md:items-end md:justify-between md:gap-6">
-          <div>
-            <h1 className="font-serif text-3xl leading-tight text-porcelain sm:text-5xl lg:text-6xl">{heading}</h1>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-porcelain/70 sm:mt-5 sm:text-base sm:leading-8">
-              Every piece is quality-checked, individually curated, and dispatched with AL-KAIF's signature tamper-proof packaging.
-            </p>
+
+      {stripText ? (
+        <div aria-label={stripText} className="overflow-hidden bg-brand-gold py-3 text-white" role="img">
+          <div className="marquee-track flex w-max gap-16 pr-16 whitespace-nowrap font-serif text-lg font-bold sm:text-2xl">
+            {Array.from({ length: 8 }).map((_, index) => (
+              <span aria-hidden="true" key={index}>
+                {stripText}
+              </span>
+            ))}
           </div>
-          {stockedCategories.length > 0 && (
-            <div className="-mx-5 flex gap-2.5 overflow-x-auto px-5 pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:px-0 sm:pb-0 sm:gap-3">
-              <a
-                className={`shrink-0 whitespace-nowrap border px-4 py-2.5 text-xs uppercase tracking-luxury text-porcelain hover:border-gold-light sm:py-3 ${
-                  category ? "border-white/10" : "border-gold-light"
-                }`}
-                href="/products"
-              >
-                All
-              </a>
-              {stockedCategories.map((item) => (
-                <a
-                  key={item.id}
-                  className={`shrink-0 whitespace-nowrap border px-4 py-2.5 text-xs uppercase tracking-luxury text-porcelain hover:border-gold-light sm:py-3 ${
-                    category === item.id ? "border-gold-light" : "border-white/10"
-                  }`}
-                  href={`/products?category=${item.id}`}
-                >
-                  {item.name === "Fine Jewellery" ? "Artificial Jewellery" : item.name}
-                </a>
-              ))}
-            </div>
-          )}
+        </div>
+      ) : null}
+
+      <main className="mx-auto min-h-screen max-w-7xl px-4 pb-20 pt-8 sm:px-8 sm:pt-12 lg:px-10">
+        <div className="text-center">
+          <h1 className="font-serif text-3xl font-bold leading-tight text-brand-text sm:text-4xl">{heading}</h1>
+          <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-brand-muted">
+            Every piece is quality-checked, individually curated, and dispatched with AL-KAIF's signature tamper-proof packaging.
+          </p>
         </div>
 
-        {/* Tier filter buttons without "Shop by price" label or price amounts */}
-        {stockedTiers.length > 1 && (
-          <div className="mt-5 items-center sm:mt-8 -mx-5 flex gap-2.5 overflow-x-auto px-5 pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:px-0 sm:pb-0 sm:gap-3">
-            <a
-              className={`inline-flex shrink-0 whitespace-nowrap items-center justify-center rounded-full border px-5 py-2 text-xs uppercase tracking-luxury font-medium transition-all duration-200 ${
-                tier
-                  ? "border-brand-border bg-brand-bg/60 text-brand-text/80 hover:border-brand-gold hover:text-brand-gold hover:bg-brand-gold/10 hover:shadow-md hover:-translate-y-0.5"
-                  : "border-brand-gold bg-brand-gold/15 text-brand-gold font-semibold shadow-md shadow-brand-gold/10 ring-1 ring-brand-gold/40"
-              }`}
-              href={`/products${category ? `?category=${category}` : ""}`}
-            >
-              All
-            </a>
-            {stockedTiers.map((band) => (
-              <a
-                key={band.id}
-                className={`inline-flex shrink-0 whitespace-nowrap items-center justify-center rounded-full border px-5 py-2 text-xs uppercase tracking-luxury font-medium transition-all duration-200 ${
-                  tier === band.id
-                    ? "border-brand-gold bg-brand-gold/15 text-brand-gold font-semibold shadow-md shadow-brand-gold/10 ring-1 ring-brand-gold/40"
-                    : "border-brand-border bg-brand-bg/60 text-brand-text/80 hover:border-brand-gold hover:text-brand-gold hover:bg-brand-gold/10 hover:shadow-md hover:-translate-y-0.5"
-                }`}
-                href={`/products?tier=${band.id}${category ? `&category=${category}` : ""}`}
-              >
-                {band.name}
-              </a>
-            ))}
-          </div>
-        )}
+        <div className="mt-8 flex items-center justify-between gap-4 border-y border-brand-border py-3">
+          <p className="text-sm text-brand-muted">
+            {listed.length} {listed.length === 1 ? "product" : "products"}
+          </p>
+          <SortSelect hrefs={sortHrefs} options={SORTS} value={sortKey} />
+        </div>
 
-        {subcategories.length > 0 && (
-          <div className="mt-5 items-center sm:mt-8 -mx-5 flex gap-2.5 overflow-x-auto px-5 pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:px-0 sm:pb-0 sm:gap-3">
-            <span className="shrink-0 self-center whitespace-nowrap text-[0.65rem] uppercase tracking-luxury text-porcelain/50">Refine</span>
-            <a
-              className={`shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-[0.65rem] uppercase tracking-luxury hover:border-gold-light hover:text-porcelain ${
-                subcategory ? "border-white/10 text-porcelain/80" : "border-gold-light text-porcelain"
-              }`}
-              href={`/products?category=${category}`}
-            >
-              All
-            </a>
-            {subcategories.map((sub) => (
-              <a
-                key={sub.id}
-                aria-current={subcategory === sub.id ? "true" : undefined}
-                className={`shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-[0.65rem] uppercase tracking-luxury hover:border-gold-light hover:text-porcelain ${
-                  subcategory === sub.id ? "border-gold-light text-porcelain" : "border-white/10 text-porcelain/80"
-                }`}
-                href={`/products?category=${category}&subcategory=${sub.id}`}
-              >
-                {sub.name}
-              </a>
-            ))}
-          </div>
-        )}
+        <div className="mt-6 grid gap-8 lg:grid-cols-[220px_1fr] lg:gap-10">
+          {/* On a phone the filters fold into one tap; on a desktop they stand beside the grid. */}
+          <details className="border border-brand-border bg-brand-surface px-4 lg:hidden">
+            <summary className="cursor-pointer py-3 text-xs font-bold uppercase tracking-luxury text-brand-text">
+              Filters
+            </summary>
+            <div className="pb-2">{filters}</div>
+          </details>
+          <aside className="hidden lg:block">{filters}</aside>
 
-        {shownProducts.length === 0 ? (
-          <div className="mx-auto mt-20 max-w-xl border border-gold-light/30 bg-white/[0.02] px-10 py-16 text-center">
-            <p className="text-[0.7rem] uppercase tracking-luxury text-gold-light">The Atelier</p>
-            <h2 className="mt-4 font-serif text-4xl text-porcelain">Creations Coming Soon</h2>
-            <p className="mt-5 text-sm leading-7 text-porcelain/70">
-              Our artisans are placing the final touches on this collection. Each piece is quality-checked
-              and curated by hand before it appears here — please check back shortly.
-            </p>
-            <a
-              className="mt-8 inline-block border border-gold-light px-6 py-3 text-xs uppercase tracking-luxury text-gold-light hover:bg-gold-light hover:text-ink"
-              href="/"
-            >
-              Return Home
-            </a>
+          <div className="min-w-0">
+            {listed.length === 0 ? (
+              <div className="mx-auto mt-6 max-w-xl border border-brand-border bg-brand-surface px-8 py-14 text-center">
+                <p className="text-[0.7rem] uppercase tracking-luxury text-brand-gold">The Atelier</p>
+                <h2 className="mt-4 font-serif text-3xl text-brand-text">Creations Coming Soon</h2>
+                <p className="mt-4 text-sm leading-7 text-brand-muted">
+                  Nothing here matches yet. Try clearing a filter, or check back shortly — each piece is
+                  quality-checked and curated by hand before it appears.
+                </p>
+                <Link
+                  className="mt-8 inline-block border border-brand-gold px-6 py-3 text-xs uppercase tracking-luxury text-brand-gold hover:bg-brand-gold hover:text-black"
+                  href="/products"
+                >
+                  See everything
+                </Link>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-x-5 lg:grid-cols-3 lg:gap-x-6 lg:gap-y-10">
+                {pageItems.map((product) => (
+                  <ProductCard key={product.id} product={product} />
+                ))}
+              </div>
+            )}
+
+            {pageCount > 1 && (
+              <nav aria-label="Pages" className="mt-12 flex flex-wrap items-center justify-center gap-2 text-sm">
+                {pageNumber > 1 && (
+                  <Link
+                    className="border border-brand-border px-4 py-2 hover:border-brand-gold hover:text-brand-gold"
+                    href={link({ page: String(pageNumber - 1) })}
+                  >
+                    Previous
+                  </Link>
+                )}
+                {Array.from({ length: pageCount }, (_, index) => index + 1)
+                  .filter((n) => n === 1 || n === pageCount || Math.abs(n - pageNumber) <= 1)
+                  .map((n, index, shown) => (
+                    <span className="flex items-center gap-2" key={n}>
+                      {index > 0 && n - shown[index - 1] > 1 ? <span className="text-brand-muted">…</span> : null}
+                      <Link
+                        aria-current={n === pageNumber ? "page" : undefined}
+                        className={`min-w-10 border px-3 py-2 text-center ${
+                          n === pageNumber
+                            ? "border-brand-text bg-brand-text text-[#D4AF37]"
+                            : "border-brand-border hover:border-brand-gold hover:text-brand-gold"
+                        }`}
+                        href={link({ page: n === 1 ? undefined : String(n) })}
+                      >
+                        {n}
+                      </Link>
+                    </span>
+                  ))}
+                {pageNumber < pageCount && (
+                  <Link
+                    className="border border-brand-border px-4 py-2 hover:border-brand-gold hover:text-brand-gold"
+                    href={link({ page: String(pageNumber + 1) })}
+                  >
+                    Next
+                  </Link>
+                )}
+              </nav>
+            )}
           </div>
-        ) : (
-          <div className="mt-6 grid gap-4 sm:mt-12 sm:gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {shownProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
-        )}
+        </div>
       </main>
+
+      <Footer />
     </>
   );
 }
