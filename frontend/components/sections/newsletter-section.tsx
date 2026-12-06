@@ -7,10 +7,10 @@ export function NewsletterSection() {
   return (
     <section
   id="newsletter"
-  className="bg-obsidian px-5 py-28 sm:px-8 lg:px-10 lg:py-36"
+  className="bg-obsidian px-5 py-12 sm:px-8 sm:py-16 lg:px-10"
 >
       <motion.div
-        className="mx-auto grid max-w-7xl gap-12 border border-graphite bg-onyx px-6 py-12 sm:px-10 sm:py-16 lg:grid-cols-[1fr_0.9fr] lg:items-center lg:px-14"
+        className="mx-auto grid max-w-7xl gap-8 border border-graphite bg-onyx px-6 py-10 sm:px-10 sm:py-12 lg:grid-cols-[1fr_0.9fr] lg:items-center lg:px-14"
         initial={{ opacity: 0, y: 28 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, margin: "-120px" }}
@@ -21,7 +21,7 @@ export function NewsletterSection() {
             Private Access
           </p>
 
-          <h2 className="max-w-3xl font-serif text-[clamp(3rem,7vw,6.5rem)] leading-[0.92] text-porcelain">
+          <h2 className="max-w-3xl font-serif text-[clamp(2rem,4.5vw,3.5rem)] leading-[1.05] text-porcelain">
             Receive the first word from the maison.
           </h2>
 

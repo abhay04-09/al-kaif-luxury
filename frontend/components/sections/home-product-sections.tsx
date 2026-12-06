@@ -12,8 +12,8 @@ type HomeProductSectionsProps = {
   combos: Combo[];
 };
 
-/** How many pieces a section shows before "View more". */
-const PER_SECTION = 10;
+/** How many pieces a section shows before "View all": two full rows of three, or three of two. */
+const PER_SECTION = 6;
 
 /** The order the shop wants its categories read in; any other follows as the panel lists it. */
 const HOME_ORDER = ["mangalsutra", "bangles", "chain", "earrings", "rings"];
@@ -23,7 +23,7 @@ const rankOf = (id: string) => {
   return rank === -1 ? HOME_ORDER.length : rank;
 };
 
-const gridClass = "grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-5 lg:gap-5";
+const gridClass = "grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 lg:gap-6";
 
 function Section({
   title,
@@ -37,18 +37,18 @@ function Section({
 }) {
   return (
     <section aria-label={title} className="min-w-0">
-      <h2 className="border-b border-brand-border pb-3 font-serif text-xl font-bold uppercase tracking-wider text-brand-text sm:text-2xl">
+      <h2 className="text-center font-serif text-2xl font-bold uppercase tracking-wider text-brand-text sm:text-3xl">
         {title}
       </h2>
-      <div className="mt-5">{children}</div>
+      <div className="mt-6 sm:mt-8">{children}</div>
       {href && (
-        <div className="mt-6 flex justify-center">
+        <div className="mt-8 flex justify-center">
           <Link
-            aria-label={`View more ${title}`}
+            aria-label={`View all ${title}`}
             href={href}
-            className="group inline-flex items-center gap-2 border border-brand-gold px-6 py-3 text-xs font-bold uppercase tracking-luxury text-brand-gold transition hover:bg-brand-gold hover:text-black"
+            className="group inline-flex items-center gap-2 border border-brand-text bg-brand-text px-8 py-3 text-xs font-bold uppercase tracking-luxury text-[#D4AF37] transition hover:bg-transparent hover:text-brand-text"
           >
-            <span>View more</span>
+            <span>View all</span>
             <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
           </Link>
         </div>
@@ -93,8 +93,11 @@ export function HomeProductSections({ allProducts, categories, combos }: HomePro
   const byId = new Map(allProducts.map((product) => [product.id, product]));
 
   return (
-    <section className="w-full border-t border-brand-border bg-brand-bg px-3 py-10 sm:px-6 sm:py-16 lg:px-8">
-      <div className="mx-auto grid max-w-7xl gap-y-14">
+    <section
+      className="w-full scroll-mt-28 bg-brand-bg px-3 pb-10 pt-14 sm:px-6 sm:pb-16 sm:pt-20 lg:px-8"
+      id="home-products"
+    >
+      <div className="mx-auto grid max-w-7xl gap-y-16">
         {sections.map((section) => (
           <Section
             key={section.key}
@@ -113,13 +116,32 @@ export function HomeProductSections({ allProducts, categories, combos }: HomePro
           </Section>
         )}
         {combos.length > 0 && (
-          <Section title="Combo Offers" href="/combos">
+          <Section title="Combo Offers" href={combos.length > PER_SECTION ? "/combos" : undefined}>
             <div className={gridClass}>
               {combos.slice(0, PER_SECTION).map((combo) => (
                 <ComboCard key={combo.id} combo={combo} byId={byId} />
               ))}
             </div>
           </Section>
+        )}
+
+        {/* Plain links to every category on the shop, for people and for search engines. */}
+        {sections.length > 0 && (
+          <nav aria-label="Popular searches" className="border-t border-brand-border pt-10 text-center">
+            <h2 className="font-serif text-lg font-bold uppercase tracking-wider text-brand-text">
+              Popular Searches
+            </h2>
+            <p className="mt-4 flex flex-wrap justify-center gap-x-2 gap-y-2 text-sm text-brand-muted">
+              {sections.map((section, index) => (
+                <span key={section.key}>
+                  <Link className="underline underline-offset-2 hover:text-brand-gold" href={section.href}>
+                    {section.title}
+                  </Link>
+                  {index < sections.length - 1 ? " |" : ""}
+                </span>
+              ))}
+            </p>
+          </nav>
         )}
       </div>
     </section>

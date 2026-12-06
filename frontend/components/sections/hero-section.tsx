@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 
 // The home page banners. To change one, drop the image in public/banners and
 // edit this list; the whole banner is a link to `href`.
@@ -106,6 +106,19 @@ export function HeroSection() {
           </Link>
         ))}
       </div>
+
+      {/* A round button at the foot of the banner that carries the client down
+          to the pieces. Inside the banner, so it is in view on a short screen. */}
+      <button
+        aria-label="Scroll down to the collections"
+        className="absolute bottom-3 left-1/2 z-10 grid h-9 w-9 -translate-x-1/2 place-items-center rounded-full bg-brand-gold text-white shadow-md transition hover:bg-brand-gold-hover sm:h-11 sm:w-11"
+        onClick={() =>
+          document.getElementById("home-products")?.scrollIntoView({ behavior: "smooth", block: "start" })
+        }
+        type="button"
+      >
+        <ChevronDown className="h-5 w-5" strokeWidth={2} />
+      </button>
 
       {banners.length > 1 && (
         <>
