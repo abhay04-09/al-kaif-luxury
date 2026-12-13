@@ -3,6 +3,7 @@ import { getDb } from '../lib/db';
 import { requireAdmin } from '../lib/auth';
 import { withinRate, TOO_MANY } from '../lib/http';
 import type { AppEnv } from '../lib/http';
+import { fetchAll } from '../lib/fetch-all';
 
 const app = new Hono<AppEnv>();
 
@@ -39,32 +40,48 @@ app.get('/api/rates', async c => {
 
 app.get('/api/users', requireAdmin, async c => {
   const db = getDb(c.env);
-  const { data: users, error } = await db
-    .from('users')
-    .select('id, name, email, phone, role, avatar, address, created_at, password_hash')
-    .order('created_at', { ascending: false });
-  if (error) throw new Error(error.message);
+  // Every row, not the first 1,000.
+  const users = await fetchAll<any>((from, to) =>
+    db
+      .from('users')
+      .select('id, name, email, phone, role, avatar, address, created_at, password_hash, cod_disabled')
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
+      .range(from, to)
+  );
+  const orders = await fetchAll<any>((from, to) =>
+    db
+      .from('orders')
+      .select('id, user_id, customer_email, total_inr, payment_status, created_at')
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
+      .range(from, to)
+  );
 
-  const { data: orders } = await db
-    .from('orders')
-    .select('user_id, customer_email, total_inr, payment_status, created_at');
+  // Indexed once, instead of scanning every order for every customer.
+  const byUser = new Map<string, any[]>();
+  const byEmail = new Map<string, any[]>();
+  for (const o of orders) {
+    if (o.user_id) byUser.set(o.user_id, [...(byUser.get(o.user_id) ?? []), o]);
+    const email = String(o.customer_email ?? '').trim().toLowerCase();
+    if (email) byEmail.set(email, [...(byEmail.get(email) ?? []), o]);
+  }
 
   return c.json(
-    (users ?? []).map(({ password_hash, created_at, ...user }) => {
+    users.map(({ password_hash, created_at, cod_disabled, ...user }) => {
       // Orders are matched on email as well as id, so a purchase made as a
       // guest still shows against the account that later used that address.
-      const theirs = (orders ?? []).filter(
-        o =>
-          (o.user_id && o.user_id === user.id) ||
-          (!!user.email &&
-            String(o.customer_email ?? '').trim().toLowerCase() === user.email)
+      const seen = new Set<string>();
+      const theirs = [...(byUser.get(user.id) ?? []), ...(user.email ? byEmail.get(user.email) ?? [] : [])].filter(
+        o => !seen.has(o.id) && seen.add(o.id)
       );
 
       return {
         ...user,
         createdAt: created_at,
         // A row carrying no password was created by Google sign-in.
-        signUpMethod: password_hash ? 'Email' : 'Google',
+        signUpMethod: password_hash ? 'Email' : user.email ? 'Google' : 'Mobile',
+        codDisabled: cod_disabled === true,
         orderCount: theirs.length,
         totalSpentINR: theirs
           .filter(o => o.payment_status === 'Paid')
@@ -78,16 +95,36 @@ app.get('/api/users', requireAdmin, async c => {
   );
 });
 
+/**
+ * Switches cash on delivery off (or back on) for one customer — for a number
+ * that keeps refusing COD parcels, as the delivery policy allows.
+ */
+app.put('/api/users/:id/cod', requireAdmin, async c => {
+  const { disabled } = await c.req.json<{ disabled?: boolean }>();
+  const { data, error } = await getDb(c.env)
+    .from('users')
+    .update({ cod_disabled: disabled === true })
+    .eq('id', c.req.param('id'))
+    .select('id, cod_disabled')
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return c.json({ error: 'Customer not found' }, 404);
+  return c.json({ id: data.id, codDisabled: data.cod_disabled === true });
+});
+
 // ---------------------------------------------------------------- newsletter
 
 app.get('/api/newsletter', requireAdmin, async c => {
   const db = getDb(c.env);
-  const { data, error } = await db
-    .from('newsletter_subscribers')
-    .select('id, email, subscribed_at')
-    .order('subscribed_at', { ascending: false });
-  if (error) throw new Error(error.message);
-  return c.json(data ?? []);
+  const data = await fetchAll((from, to) =>
+    db
+      .from('newsletter_subscribers')
+      .select('id, email, subscribed_at')
+      .order('subscribed_at', { ascending: false })
+      .order('id', { ascending: true })
+      .range(from, to)
+  );
+  return c.json(data);
 });
 
 app.post('/api/newsletter', async c => {

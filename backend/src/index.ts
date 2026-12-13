@@ -2,6 +2,8 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import type { AppEnv } from './lib/http';
 import { CartError } from './lib/http';
+import { currentUser } from './lib/auth';
+import { clearCatalogue } from './lib/catalogue-cache';
 import authRoutes from './routes/auth';
 import catalogRoutes from './routes/catalog';
 import storeSettingsRoutes from './routes/store-settings';
@@ -49,14 +51,25 @@ app.use(
 
 
 
+// Anything that changes data may change the catalogue: products, prices,
+// categories, offers, price bands. Drop this instance's cached copy.
+app.use('*', async (c, next) => {
+  await next();
+  if (c.req.method !== 'GET' && c.req.method !== 'OPTIONS' && c.req.method !== 'HEAD') {
+    clearCatalogue();
+  }
+});
+
 app.onError((err, c) => {
   if (err instanceof CartError) {
     return c.json({ error: err.message }, 400);
   }
   console.error('API error:', err);
-  // Admin routes get the real reason — a generic message makes a broken save
-  // impossible to diagnose from the panel.
-  const detail = c.req.header('Authorization') ? err.message : undefined;
+  // Administrators get the real reason — a generic message makes a broken save
+  // impossible to diagnose from the panel. Anyone else gets nothing: database
+  // messages name tables, columns and constraints. Sending any token used to be
+  // enough to see them; now the token has to have been checked as an admin's.
+  const detail = currentUser(c)?.role === 'admin' ? err.message : undefined;
   return c.json({ error: detail || 'Something went wrong on the server' }, 500);
 });
 

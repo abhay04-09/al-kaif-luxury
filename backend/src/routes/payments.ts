@@ -4,7 +4,8 @@ import { requireAuth, currentUser } from '../lib/auth';
 import { createRazorpayOrder, verifyWebhookSignature } from '../lib/razorpay';
 import type { AppEnv } from '../lib/http';
 import { priceItems, priceOrder } from '../lib/pricing';
-import { writeOrder, addressProblem } from '../lib/orders';
+import { writeOrder, addressProblem, toSnapshot, fromSnapshot } from '../lib/orders';
+import type { PricedForOrder } from '../lib/orders';
 
 const app = new Hono<AppEnv>();
 
@@ -33,7 +34,7 @@ app.post('/api/payments/razorpay/order', requireAuth, async c => {
   // their browser never makes it back, the webhook has everything it needs to
   // finish the order without them.
   if (shippingAddress && customerName && customerPhone) {
-    const { error } = await getDb(c.env).from('pending_checkouts').insert({
+    const parkedRow = {
       razorpay_order_id: rzpOrder.id,
       user_id: user?.sub ?? null,
       customer_name: customerName,
@@ -45,7 +46,17 @@ app.post('/api/payments/razorpay/order', requireAuth, async c => {
       notes: notes ?? null,
       shipping_inr: priced.shippingINR,
       cod_fee_inr: priced.codFeeINR,
-    });
+      // The basket as priced now, and the amount Razorpay is asked for: the
+      // order is written from these, whatever happens to prices meanwhile.
+      priced: toSnapshot(priced),
+      total_inr: priced.grandTotalINR,
+    };
+    let { error } = await getDb(c.env).from('pending_checkouts').insert(parkedRow);
+    if (error && /priced|total_inr/.test(error.message)) {
+      // Migration 024 not run yet: park without the snapshot, as before.
+      const { priced: _p, total_inr: _t, ...legacy } = parkedRow;
+      ({ error } = await getDb(c.env).from('pending_checkouts').insert(legacy));
+    }
     // Never block the payment over this — losing recovery is far better than
     // refusing a client who is ready to pay.
     if (error) console.error(`Could not park checkout ${rzpOrder.id}: ${error.message}`);
@@ -112,7 +123,8 @@ app.post('/api/payments/razorpay/webhook', async c => {
     return c.json({ status: 'unmatched' });
   }
 
-  const priced = await priceItems(c.env, parked.items);
+  // The basket exactly as it was charged, when it was parked with a snapshot.
+  const priced: PricedForOrder = fromSnapshot(parked.priced) ?? (await priceItems(c.env, parked.items));
   // The charges the client was quoted when the payment window opened, not what
   // a courier would say now.
   const shippingINR = Math.round(Number(parked.shipping_inr) || 0);

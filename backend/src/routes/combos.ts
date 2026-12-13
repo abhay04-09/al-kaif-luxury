@@ -4,6 +4,7 @@ import { requireAdmin } from '../lib/auth';
 import { comboToRow, inPool, rowToCombo } from '../lib/combos';
 import type { Combo, PoolProduct } from '../lib/combos';
 import type { AppEnv } from '../lib/http';
+import { fetchAll } from '../lib/fetch-all';
 
 const app = new Hono<AppEnv>();
 
@@ -14,14 +15,16 @@ async function poolCandidates(
   db: ReturnType<typeof getDb>,
   { inStockOnly }: { inStockOnly: boolean }
 ): Promise<PoolProduct[]> {
-  let query = db
-    .from('products')
-    .select('id, category, subcategory, price_inr, in_stock, archived')
-    .eq('archived', false);
-  if (inStockOnly) query = query.eq('in_stock', true);
-  const { data, error } = await query.limit(5000);
-  if (error) throw new Error(error.message);
-  return (data ?? []).map((r: any) => ({
+  // Every piece: Supabase stops at 1,000 rows however high the limit is set.
+  const data = await fetchAll<any>((from, to) => {
+    let query = db
+      .from('products')
+      .select('id, category, subcategory, price_inr, in_stock, archived')
+      .eq('archived', false);
+    if (inStockOnly) query = query.eq('in_stock', true);
+    return query.order('id', { ascending: true }).range(from, to);
+  });
+  return data.map((r: any) => ({
     id: r.id,
     category: r.category ?? null,
     subcategory: r.subcategory ?? null,

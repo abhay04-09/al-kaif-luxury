@@ -141,6 +141,8 @@ export interface Order {
   cancelledBy?: string | null;
   /** null when nothing is owed, 'Due' once a paid order is cancelled, 'Refunded' after. */
   refundStatus?: string | null;
+  /** At least one piece was sold with not enough stock; the shop must act. */
+  oversold?: boolean;
   shipmozoOrderId?: string | null;
   awbNumber?: string | null;
   courierName?: string | null;

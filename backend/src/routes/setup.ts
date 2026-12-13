@@ -14,7 +14,7 @@ app.post('/api/setup/init', async c => {
   // This route touches the database without a session, so it is closed unless
   // a secret is both configured and presented. It was open to the world, which
   // it did not need to be to do its one job.
-  const offered = c.req.header('X-Setup-Secret') ?? c.req.query('secret') ?? '';
+  const offered = c.req.header('X-Setup-Secret') ?? '';
   if (!c.env.SETUP_SECRET || offered !== c.env.SETUP_SECRET) {
     return c.json({ error: 'Not found' }, 404);
   }

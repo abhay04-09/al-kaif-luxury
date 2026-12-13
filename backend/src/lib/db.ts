@@ -222,6 +222,8 @@ export function rowToOrder(r: any): Order {
     cancellationReason: r.cancellation_reason ?? null,
     cancelledBy: r.cancelled_by ?? null,
     refundStatus: r.refund_status ?? null,
+    /** A piece was sold with not enough on the shelf; the shop must act. */
+    oversold: r.oversold === true,
     shipmozoOrderId: r.shipmozo_order_id ?? null,
     awbNumber: r.awb_number ?? null,
     courierName: r.courier_name ?? null,

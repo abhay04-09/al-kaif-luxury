@@ -4,18 +4,47 @@ import { requireAdmin } from '../lib/auth';
 import { getPriceTierSettings, priceTierOf, TIER_IDS } from '../lib/settings';
 import { CartError } from '../lib/http';
 import type { AppEnv } from '../lib/http';
+import { fetchAll } from '../lib/fetch-all';
+import { readCatalogue, storeCatalogue } from '../lib/catalogue-cache';
+
+/**
+ * The columns a product card, the bag and the checkout need. ?view=card leaves
+ * out the long text (description, story, SEO) and the gallery, which only the
+ * product page uses — most of the weight of the full answer.
+ */
+const CARD_COLUMNS = [
+  'id', 'name', 'subtitle', 'category', 'subcategory', 'price_inr', 'mrp_inr', 'price_usd',
+  'image', 'featured', 'is_new_arrival', 'in_stock', 'stock_quantity', 'low_stock_threshold',
+  'net_quantity', 'sku', 'sizes', 'colour_name', 'colour_group', 'colour_hex', 'created_at',
+  'archived', 'specifications->material',
+].join(', ');
 
 const app = new Hono<AppEnv>();
 
 // ---------------------------------------------------------------- products
 
 app.get('/api/products', async c => {
-  const { category, subcategory, search, featured, newArrival, archived, tier } = c.req.query();
+  const { category, subcategory, search, featured, newArrival, archived, tier, view } = c.req.query();
   const db = getDb(c.env);
   const wantArchived = archived === 'true';
+  const card = view === 'card';
+
+  // The archive is the panel's business and is never cached.
+  const cacheKey = wantArchived ? null : new URL(c.req.url).search;
+  const headers = wantArchived
+    ? { 'Cache-Control': 'no-store' }
+    : { 'Cache-Control': 'public, max-age=30, stale-while-revalidate=120' };
+  if (cacheKey !== null) {
+    const cached = readCatalogue(cacheKey);
+    if (cached) return c.body(cached, 200, { ...headers, 'Content-Type': 'application/json', 'X-Catalogue-Cache': 'HIT' });
+  }
 
   const build = (filterArchived: boolean) => {
-    let query = db.from('products').select('*').order('created_at', { ascending: false });
+    let query = db
+      .from('products')
+      .select(card ? CARD_COLUMNS : '*')
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true });
     // Archived pieces are hidden everywhere unless they are what was asked for,
     // so the storefront never has to know the flag exists.
     if (filterArchived) query = query.eq('archived', wantArchived);
@@ -37,22 +66,16 @@ app.get('/api/products', async c => {
     return query;
   };
 
-  let { data, error } = await build(true);
-
-  // Migration 004 may not have run yet. Serving the catalogue unfiltered beats
-  // failing the request outright, so fall back rather than take the shop down.
-  if (error && /archived/i.test(error.message)) {
-    if (wantArchived) return c.json([]);
-    ({ data, error } = await build(false));
-  }
-
-  if (error) throw new Error(error.message);
+  // Every piece, a page at a time: Supabase stops at 1,000 rows otherwise.
+  const data = await fetchAll<any>((from, to) => build(true).range(from, to));
 
   // The band is worked out from the price every time it is asked for, so a
   // piece cannot be sitting in Premium with a Classic price beside it.
   const tiers = await getPriceTierSettings(c.env);
-  let products = (data ?? []).map(row => {
-    const product = rowToProduct(row);
+  let products = data.map(row => {
+    const product = rowToProduct(
+      card ? { ...row, specifications: row.material ? { material: row.material } : {} } : row
+    );
     return { ...product, priceTier: priceTierOf(product.priceINR, tiers) };
   });
 
@@ -61,7 +84,9 @@ app.get('/api/products', async c => {
     products = products.filter(p => TIER_IDS[p.priceTier] === wanted);
   }
 
-  return c.json(products);
+  const body = JSON.stringify(products);
+  if (cacheKey !== null) storeCatalogue(cacheKey, body);
+  return c.body(body, 200, { ...headers, 'Content-Type': 'application/json' });
 });
 
 app.get('/api/products/:id', async c => {
@@ -144,12 +169,19 @@ app.post('/api/pricing/bulk', requireAdmin, async c => {
   }
 
   const db = getDb(c.env);
-  const { data: existing, error } = await db
-    .from('products')
-    .select('id, price_inr, mrp_inr')
-    .in('id', clean.map(x => x.id));
-  if (error) throw new Error(error.message);
-  const before = new Map((existing ?? []).map((r: any) => [r.id, r]));
+  // Read in groups of 200: a single "id in (...)" with thousands of ids is
+  // both past Supabase's 1,000-row answer and too long for a URL.
+  const existing: any[] = [];
+  const ids = clean.map(x => x.id);
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await db
+      .from('products')
+      .select('id, price_inr, mrp_inr')
+      .in('id', ids.slice(i, i + 200));
+    if (error) throw new Error(error.message);
+    existing.push(...(data ?? []));
+  }
+  const before = new Map(existing.map((r: any) => [r.id, r]));
 
   const failed: { id: string; error: string }[] = [];
   const undo: { id: string; priceINR: number; mrpINR: number | null }[] = [];

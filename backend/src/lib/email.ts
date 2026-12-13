@@ -169,7 +169,8 @@ export async function sendOrderEmails(env: Env, order: Order): Promise<void> {
     send(
       env,
       shopAddress,
-      `New order ${order.orderNumber} — ${order.customerName}`,
+      // An oversold order is the one thing the shop must act on today.
+      `${order.oversold ? 'OVERSOLD — ' : ''}New order ${order.orderNumber} — ${order.customerName}`,
       orderHtml(order, true)
     )
   );

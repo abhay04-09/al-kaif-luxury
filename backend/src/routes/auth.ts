@@ -1,14 +1,58 @@
 import { Hono } from 'hono';
+import type { Context } from 'hono';
 import type { Env } from '../env';
 import { getDb } from '../lib/db';
 import { hashPassword, verifyPassword } from '../lib/passwords';
 import { createToken, requireAuth, optionalAuth, currentUser } from '../lib/auth';
 import { withinRate, TOO_MANY } from '../lib/http';
 import type { AppEnv } from '../lib/http';
+import { canonicalPhone, e164, samePhone } from '../lib/phone';
 
 const app = new Hono<AppEnv>();
 
-// ---------------------------------------------------------------- auth
+/** What the browser is told about an account. */
+const PUBLIC_FIELDS = 'id, name, email, phone, role, avatar, address';
+/** What the API reads to decide who someone is. Never sent to the browser. */
+const ACCOUNT_FIELDS = `${PUBLIC_FIELDS}, token_version, phone_verified_at, email_verified_at, password_hash`;
+
+type AccountRow = {
+  id: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  role: 'customer' | 'admin';
+  avatar: string | null;
+  address: string | null;
+  token_version?: number | null;
+  phone_verified_at?: string | null;
+  email_verified_at?: string | null;
+  password_hash?: string | null;
+};
+
+function publicUser(row: AccountRow) {
+  const { token_version: _v, phone_verified_at: _p, email_verified_at: _e, password_hash: _h, ...user } =
+    row;
+  return user;
+}
+
+async function signedIn(c: Context<AppEnv>, row: AccountRow, status: 200 | 201 = 200) {
+  const token = await createToken(row, c.env.JWT_SECRET);
+  return c.json({ user: publicUser(row), token }, status);
+}
+
+/** Every account whose number is the same number as this one, in any typed form. */
+async function accountsWithPhone(env: Env, phone: string): Promise<AccountRow[]> {
+  const canonical = canonicalPhone(phone);
+  if (!canonical) return [];
+  const { data, error } = await getDb(env)
+    .from('users')
+    .select(ACCOUNT_FIELDS)
+    .ilike('phone', `%${canonical.slice(-10)}`);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as AccountRow[]).filter(row => samePhone(row.phone, canonical));
+}
+
+// ---------------------------------------------------------------- email and password
 
 app.post('/api/auth/register', async c => {
   if (!(await withinRate(c, 'register', 5))) {
@@ -23,21 +67,32 @@ app.post('/api/auth/register', async c => {
   const { data: existing } = await db.from('users').select('id').eq('email', normalizedEmail).maybeSingle();
   if (existing) return c.json({ error: 'An account with this email already exists' }, 409);
 
+  // A number typed here is stored, but not as proof of anything: it is only
+  // verified by an OTP sign-in. And it may not be one another account has.
+  let storedPhone: string | null = null;
+  if (phone) {
+    storedPhone = e164(phone);
+    if (storedPhone && (await accountsWithPhone(c.env, storedPhone)).length > 0) storedPhone = null;
+  }
+
   const { data: user, error } = await db
     .from('users')
     .insert({
       name: String(name).trim(),
       email: normalizedEmail,
-      phone: phone ?? null,
+      phone: storedPhone,
       password_hash: await hashPassword(String(password)),
       role: 'customer',
+      // Nobody has shown they can read this inbox. Google sign-in with this
+      // address later will take the account over from the password, not join it.
+      email_verified_at: null,
+      phone_verified_at: null,
     })
-    .select('id, name, email, phone, role, avatar, address')
+    .select(ACCOUNT_FIELDS)
     .single();
   if (error || !user) throw new Error(error?.message ?? 'Insert failed');
 
-  const token = await createToken(user, c.env.JWT_SECRET);
-  return c.json({ user, token }, 201);
+  return signedIn(c, user as AccountRow, 201);
 });
 
 app.post('/api/auth/login', async c => {
@@ -49,34 +104,40 @@ app.post('/api/auth/login', async c => {
   }
   if (!email || !password) return c.json({ error: 'Email and password are required' }, 400);
 
-  const db = getDb(c.env);
-  const { data: user } = await db
+  const { data: user } = await getDb(c.env)
     .from('users')
-    .select('id, name, email, phone, role, avatar, address, password_hash')
+    .select(ACCOUNT_FIELDS)
     .eq('email', String(email).trim().toLowerCase())
     .maybeSingle();
 
-  if (!user || !(await verifyPassword(String(password), user.password_hash))) {
+  // An account with no password (Google, mobile) cannot be opened with one.
+  if (!user?.password_hash || !(await verifyPassword(String(password), user.password_hash))) {
     return c.json({ error: 'Invalid email or password' }, 401);
   }
-
-  const { password_hash: _ph, ...safeUser } = user;
-  const token = await createToken(safeUser, c.env.JWT_SECRET);
-  return c.json({ user: safeUser, token });
+  return signedIn(c, user as AccountRow);
 });
+
+/** Signs this account out on every device: every token issued so far stops working. */
+app.post('/api/auth/logout-all', requireAuth, async c => {
+  const me = currentUser(c)!;
+  const db = getDb(c.env);
+  const { data: row } = await db.from('users').select('token_version').eq('id', me.sub).maybeSingle();
+  const { error } = await db
+    .from('users')
+    .update({ token_version: Number(row?.token_version ?? 0) + 1 })
+    .eq('id', me.sub);
+  if (error) throw new Error(error.message);
+  return c.json({ success: true });
+});
+
+// ---------------------------------------------------------------- Google and mobile (via Supabase)
 
 /**
  * Reads a Supabase token and insists it came from the sign-in we asked for.
  *
- * Supabase issues one shape of token for every method it supports, and this
- * API accepted any of them. A token minted by an ordinary email-and-password
- * signup was enough to pass through the Google endpoint and be handed a
- * session under whatever address it carried — including, if the project ever
- * had e-mail confirmation switched off, an administrator's.
- *
- * So the provider is checked, not assumed. Nothing else about the token is
- * trusted: the identity used is the one Supabase returns, never the one the
- * browser claims.
+ * Supabase issues one shape of token for every method it supports, so the
+ * provider is checked, not assumed, and the identity used is the one Supabase
+ * returns, never the one the browser claims.
  */
 async function verifySupabaseToken(
   env: Env,
@@ -97,9 +158,7 @@ async function verifySupabaseToken(
   ];
 
   if (!providers.includes(expectedProvider)) {
-    console.error(
-      `Rejected a ${providers.join('/')} token at the ${expectedProvider} endpoint`
-    );
+    console.error(`Rejected a ${providers.join('/')} token at the ${expectedProvider} endpoint`);
     return { ok: false, reason: 'could not be verified' };
   }
 
@@ -131,34 +190,50 @@ app.post('/api/auth/google', async c => {
 
   const meta = profile.user_metadata ?? {};
   const db = getDb(c.env);
+  const now = new Date().toISOString();
 
-  // An existing account keeps its row — and its role — so signing in with Google
-  // can never quietly hand someone a fresh customer account they already had, or
-  // strip an administrator of their access.
-  const { data: existing } = await db
-    .from('users')
-    .select('id, name, email, phone, role, avatar, address')
-    .eq('email', email)
-    .maybeSingle();
+  const { data: existing } = await db.from('users').select(ACCOUNT_FIELDS).eq('email', email).maybeSingle();
 
-  let user = existing;
-  if (!user) {
-    const { data: created, error } = await db
-      .from('users')
-      .insert({
-        name: String(meta.full_name ?? meta.name ?? email.split('@')[0]).trim(),
-        email,
-        avatar: meta.avatar_url ?? meta.picture ?? null,
-        role: 'customer',
-      })
-      .select('id, name, email, phone, role, avatar, address')
-      .single();
-    if (error || !created) throw new Error(error?.message ?? 'Could not create the account');
-    user = created;
+  if (existing) {
+    let row = existing as AccountRow;
+    if (!row.email_verified_at) {
+      // Google has now proved who owns this address. If the account was made
+      // with a password by someone who never proved it, that password could be
+      // anyone's — the classic way to sit in wait inside a stranger's account.
+      // The password goes, every old session is signed out, and the account
+      // belongs to the person Google vouched for. An owner who did set that
+      // password simply carries on with Google.
+      const patch: Record<string, unknown> = { email_verified_at: now };
+      if (row.password_hash) {
+        patch.password_hash = null;
+        patch.token_version = Number(row.token_version ?? 0) + 1;
+      }
+      const { data: updated, error } = await db
+        .from('users')
+        .update(patch)
+        .eq('id', row.id)
+        .select(ACCOUNT_FIELDS)
+        .single();
+      if (error || !updated) throw new Error(error?.message ?? 'Could not update the account');
+      row = updated as AccountRow;
+    }
+    // An existing account keeps its row and its role.
+    return signedIn(c, row);
   }
 
-  const token = await createToken(user, c.env.JWT_SECRET);
-  return c.json({ user, token });
+  const { data: created, error } = await db
+    .from('users')
+    .insert({
+      name: String(meta.full_name ?? meta.name ?? email.split('@')[0]).trim(),
+      email,
+      avatar: meta.avatar_url ?? meta.picture ?? null,
+      role: 'customer',
+      email_verified_at: now,
+    })
+    .select(ACCOUNT_FIELDS)
+    .single();
+  if (error || !created) throw new Error(error?.message ?? 'Could not create the account');
+  return signedIn(c, created as AccountRow);
 });
 
 app.post('/api/auth/phone', async c => {
@@ -172,53 +247,53 @@ app.post('/api/auth/phone', async c => {
   if (!verified.ok) {
     return c.json({ error: `Mobile sign-in ${verified.reason}` }, 401);
   }
-  const profile = verified.profile;
-  const phone = String(profile?.phone ?? '').replace(/\D/g, '');
+  const phone = e164(verified.profile?.phone);
   if (!phone) return c.json({ error: 'That sign-in carried no mobile number' }, 400);
 
-  const e164 = `+${phone}`;
-  const national = phone.slice(-10);
   const db = getDb(c.env);
+  const now = new Date().toISOString();
+  const matches = await accountsWithPhone(c.env, phone);
 
-  // Numbers already on file were typed by hand and may be stored without the
-  // country code, so an existing client is matched on the last ten digits
-  // rather than being handed a second, empty account.
-  const { data: candidates } = await db
-    .from('users')
-    .select('id, name, email, phone, role, avatar, address')
-    .ilike('phone', `%${national}`);
-
-  let user = (candidates ?? []).find(
-    row => String(row.phone ?? '').replace(/\D/g, '').slice(-10) === national
-  );
-
-  if (user) {
-    // Settle the number into a single canonical form now that it is verified.
-    if (user.phone !== e164) {
-      await db.from('users').update({ phone: e164 }).eq('id', user.id);
-      user = { ...user, phone: e164 };
+  // Only an account whose number was itself proved by OTP is this person's.
+  // A number merely typed into a form proves nothing — anyone could have typed
+  // someone else's, and waited for them to sign in.
+  const owner = matches.find(row => row.phone_verified_at);
+  if (owner) {
+    if (owner.phone !== phone) {
+      await db.from('users').update({ phone }).eq('id', owner.id);
+      owner.phone = phone;
     }
-  } else {
-    const { data: created, error } = await db
-      .from('users')
-      .insert({
-        name: String(name ?? '').trim() || `Client ${national.slice(-4)}`,
-        phone: e164,
-        role: 'customer',
-      })
-      .select('id, name, email, phone, role, avatar, address')
-      .single();
-    if (error || !created) throw new Error(error?.message ?? 'Could not create the account');
-    user = created;
+    return signedIn(c, owner);
   }
 
-  const token = await createToken(user, c.env.JWT_SECRET);
-  return c.json({ user, token });
+  // The number sits, unproven, on other accounts. It is released from them:
+  // the person holding the phone is the one who owns the number.
+  for (const row of matches) {
+    const { error } = await db.from('users').update({ phone: null }).eq('id', row.id);
+    if (error) throw new Error(error.message);
+    console.log(`Released unverified number from account ${row.id} to an OTP sign-in`);
+  }
+
+  const { data: created, error } = await db
+    .from('users')
+    .insert({
+      name: String(name ?? '').trim() || `Client ${phone.slice(-4)}`,
+      phone,
+      phone_verified_at: now,
+      role: 'customer',
+    })
+    .select(ACCOUNT_FIELDS)
+    .single();
+  if (error || !created) throw new Error(error?.message ?? 'Could not create the account');
+  return signedIn(c, created as AccountRow);
 });
+
+// ---------------------------------------------------------------- the client's own details
 
 app.put('/api/auth/me', requireAuth, async c => {
   const payload = currentUser(c)!;
   const { name, phone, address } = await c.req.json();
+  const db = getDb(c.env);
 
   const patch: Record<string, unknown> = {};
   if (name !== undefined) {
@@ -231,43 +306,34 @@ app.put('/api/auth/me', requireAuth, async c => {
     const digits = String(phone).replace(/\D/g, '');
     if (!digits) {
       patch.phone = null;
-    } else if (digits.length < 10) {
-      return c.json({ error: 'That mobile number looks too short' }, 400);
+      patch.phone_verified_at = null;
     } else {
-      // Numbers verified by OTP are stored in E.164; keeping one shape means a
-      // client cannot end up with two accounts for the same number.
-      patch.phone = `+${digits.length === 10 ? `91${digits}` : digits}`;
+      const stored = e164(phone);
+      if (!stored) return c.json({ error: 'That mobile number looks too short' }, 400);
+
+      const { data: me } = await db.from('users').select('phone').eq('id', payload.sub).maybeSingle();
+      if (!samePhone(me?.phone, stored)) {
+        const taken = (await accountsWithPhone(c.env, stored)).some(row => row.id !== payload.sub);
+        if (taken) {
+          return c.json({ error: 'That mobile number is already on another account' }, 409);
+        }
+        patch.phone = stored;
+        // A new number is a typed number until an OTP proves it.
+        patch.phone_verified_at = null;
+      }
     }
   }
 
-  if (Object.keys(patch).length === 0) return c.json({ error: 'Nothing to update' }, 400);
-
-  const db = getDb(c.env);
-
-  // The unique index compares stored text, and a number written '8347016843'
-  // by hand is the same number as '+918347016843' from an OTP. Matching on the
-  // last ten digits is what actually stops one person holding two accounts.
-  if (typeof patch.phone === 'string') {
-    const national = patch.phone.replace(/\D/g, '').slice(-10);
-    const { data: clashes } = await db
-      .from('users')
-      .select('id, phone')
-      .ilike('phone', `%${national}`);
-    const taken = (clashes ?? []).some(
-      row =>
-        row.id !== payload.sub &&
-        String(row.phone ?? '').replace(/\D/g, '').slice(-10) === national
-    );
-    if (taken) {
-      return c.json({ error: 'That mobile number is already on another account' }, 409);
-    }
+  if (Object.keys(patch).length === 0) {
+    const { data: user } = await db.from('users').select(PUBLIC_FIELDS).eq('id', payload.sub).maybeSingle();
+    return c.json({ user });
   }
 
   const { data: user, error } = await db
     .from('users')
     .update(patch)
     .eq('id', payload.sub)
-    .select('id, name, email, phone, role, avatar, address')
+    .select(PUBLIC_FIELDS)
     .single();
 
   // 23505: the unique index on phone — that number is already on another account.
@@ -282,14 +348,12 @@ app.put('/api/auth/me', requireAuth, async c => {
 app.get('/api/auth/me', optionalAuth, async c => {
   const payload = currentUser(c);
   if (!payload) return c.json({ user: null });
-  const db = getDb(c.env);
-  const { data: user } = await db
+  const { data: user } = await getDb(c.env)
     .from('users')
-    .select('id, name, email, phone, role, avatar, address')
+    .select(PUBLIC_FIELDS)
     .eq('id', payload.sub)
     .maybeSingle();
   return c.json({ user: user ?? null });
 });
-
 
 export default app;

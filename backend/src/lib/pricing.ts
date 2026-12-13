@@ -19,14 +19,24 @@ export interface IncomingItem {
   picks?: { productId: string; size?: string }[];
 }
 
-/** Recomputes all money amounts from DB prices so the client can't tamper with totals. */
 /**
  * GST already contained in every catalogue price.
  *
- * 3% is the rate for jewellery. Perfume is taxed at 18%, so this becomes a
- * per-category rate the moment a perfume is listed for sale.
+ * 3% is the rate for jewellery (HSN 7117). Perfume (HSN 3303) is taxed at 18%.
+ * Every price is tax-inclusive, so the rate decides how much of the price is
+ * tax, not what the client pays.
  */
 export const GST_RATE = 0.03;
+export const PERFUME_GST_RATE = 0.18;
+
+export function gstRateFor(category: string | null | undefined): number {
+  return category === 'perfumes' ? PERFUME_GST_RATE : GST_RATE;
+}
+
+/** The GST contained in a tax-inclusive amount. */
+export function taxInside(amountINR: number, rate: number): number {
+  return amountINR - Math.round(amountINR / (1 + rate));
+}
 
 /**
  * Backs GST out of a tax-inclusive total.
@@ -35,7 +45,7 @@ export const GST_RATE = 0.03;
  * pays — adding 3% on top would overcharge every order.
  */
 export function splitTax(totalINR: number) {
-  const taxINR = totalINR - Math.round(totalINR / (1 + GST_RATE));
+  const taxINR = taxInside(totalINR, GST_RATE);
   return { subtotalINR: totalINR - taxINR, taxINR };
 }
 
@@ -193,15 +203,29 @@ export async function priceItems(env: Env, items: IncomingItem[]) {
     }
   }
 
+  return totalsOf(lines);
+}
+
+type Line = {
+  product: { priceINR: number; priceUSD?: number | null; category?: string | null };
+  quantity: number;
+};
+
+/**
+ * The money for a set of priced lines. Tax is worked out line by line, at each
+ * piece's own rate, so a perfume in a bag of jewellery is taxed as a perfume.
+ */
+export function totalsOf<T extends Line>(lines: T[]) {
   let subtotalINR = 0;
   let subtotalUSD = 0;
+  let taxINR = 0;
   for (const line of lines) {
-    subtotalINR += line.product.priceINR * line.quantity;
+    const amount = line.product.priceINR * line.quantity;
+    subtotalINR += amount;
     subtotalUSD += (line.product.priceUSD ?? 0) * line.quantity;
+    taxINR += taxInside(amount, gstRateFor(line.product.category));
   }
 
-  const { taxINR } = splitTax(subtotalINR);
-  const taxUSD = subtotalUSD - Math.round(subtotalUSD / (1 + GST_RATE));
   return {
     lines,
     // The taxable value: what the maison earns, once GST is set aside.

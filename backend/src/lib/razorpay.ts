@@ -118,3 +118,37 @@ export async function verifyWebhookSignature(
   for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ signature.charCodeAt(i);
   return diff === 0;
 }
+
+/**
+ * Captures an authorised payment, so the money actually moves.
+ *
+ * An "authorized" payment is only a hold on the client's card: Razorpay lets
+ * it lapse and returns the money if nobody captures it. The order used to be
+ * marked Paid on authorisation alone, so a lapsed hold meant a parcel shipped
+ * for nothing. Now an authorised payment is captured first; only a captured
+ * one is Paid.
+ */
+export async function captureRazorpayPayment(
+  env: Env,
+  paymentId: string,
+  amountPaise: number
+): Promise<RazorpayPayment | null> {
+  const res = await fetch(
+    `https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/capture`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Basic ' + btoa(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`),
+      },
+      body: JSON.stringify({ amount: amountPaise, currency: 'INR' }),
+    }
+  );
+  if (!res.ok) {
+    console.error(`Razorpay capture of ${paymentId} failed (${res.status}): ${await res.text()}`);
+    // It may have been captured a moment ago by Razorpay's own auto-capture.
+    const again = await fetchRazorpayPayment(env, paymentId);
+    return again?.status === 'captured' ? again : null;
+  }
+  return res.json();
+}

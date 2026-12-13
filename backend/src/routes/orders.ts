@@ -1,14 +1,25 @@
 import { Hono } from 'hono';
+import type { Context } from 'hono';
 import type { Env } from '../env';
 import { getDb, rowToOrder } from '../lib/db';
 import { requireAdmin, requireAuth, optionalAuth, currentUser } from '../lib/auth';
-import { fetchRazorpayPayment, verifyRazorpaySignature } from '../lib/razorpay';
+import { captureRazorpayPayment, fetchRazorpayPayment, verifyRazorpaySignature } from '../lib/razorpay';
 import { quoteShipping } from '../lib/shipping';
 import { cancelShipment, getQuotes, isShipmozoConfigured, pushOrder, schedulePickup, trackByAwb } from '../lib/shipmozo';
 import { withinRate, TOO_MANY, CartError } from '../lib/http';
 import type { AppEnv } from '../lib/http';
 import { priceItems, pincodeOf } from '../lib/pricing';
-import { writeOrder, addressProblem } from '../lib/orders';
+import type { IncomingItem } from '../lib/pricing';
+import {
+  writeOrder,
+  addressProblem,
+  codProblem,
+  fromSnapshot,
+  returnOrderStock,
+  retakeOrderStock,
+} from '../lib/orders';
+import type { PricedForOrder } from '../lib/orders';
+import { fetchAll } from '../lib/fetch-all';
 
 const app = new Hono<AppEnv>();
 
@@ -17,12 +28,17 @@ app.get('/api/orders', optionalAuth, async c => {
   if (!user) return c.json({ error: 'Please sign in first' }, 401);
 
   const db = getDb(c.env);
-  let query = db.from('orders').select('*, order_items(*)').order('created_at', { ascending: false });
-  if (user.role !== 'admin') query = query.eq('user_id', user.sub);
-
-  const { data, error } = await query;
-  if (error) throw new Error(error.message);
-  return c.json((data ?? []).map(rowToOrder));
+  // Every order, not the first 1,000 Supabase would otherwise stop at.
+  const rows = await fetchAll<any>((from, to) => {
+    let query = db
+      .from('orders')
+      .select('*, order_items(*)')
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true });
+    if (user.role !== 'admin') query = query.eq('user_id', user.sub);
+    return query.range(from, to);
+  });
+  return c.json(rows.map(rowToOrder));
 });
 
 app.get('/api/orders/:orderNumber', requireAuth, async c => {
@@ -47,9 +63,15 @@ app.get('/api/orders/:orderNumber', requireAuth, async c => {
 });
 
 
+/**
+ * Placing an order.
+ *
+ * Signed in, always: an order that belongs to nobody cannot be found again or
+ * tracked by the person who placed it.
+ */
 app.post('/api/orders', requireAuth, async c => {
   const body = await c.req.json();
-  const { items, shippingAddress, customerName, customerEmail, customerPhone, paymentMethod, giftWrapped, notes } = body;
+  const { shippingAddress, customerName, customerPhone, paymentMethod } = body;
 
   if (!shippingAddress || !customerName || !customerPhone) {
     return c.json({ error: 'Shipping address, name and phone are required' }, 400);
@@ -57,140 +79,200 @@ app.post('/api/orders', requireAuth, async c => {
   const badAddress = addressProblem(shippingAddress);
   if (badAddress) return c.json({ error: badAddress }, 400);
 
-  const priced = await priceItems(c.env, items);
+  if (paymentMethod === 'COD') return placeCodOrder(c, body);
+  if (paymentMethod === 'Razorpay') return confirmCardOrder(c, body);
+  return c.json({ error: 'Unsupported payment method' }, 400);
+});
+
+type OrderBody = {
+  items: IncomingItem[];
+  shippingAddress: unknown;
+  customerName: string;
+  customerEmail?: string;
+  customerPhone: string;
+  giftWrapped?: boolean;
+  notes?: string | null;
+  payment?: { razorpay_order_id?: string; razorpay_payment_id?: string; razorpay_signature?: string };
+};
+
+function customerOf(c: Context<AppEnv>, body: OrderBody) {
   const user = currentUser(c)!;
+  return {
+    userId: user.sub,
+    customerName: body.customerName,
+    customerEmail: body.customerEmail ?? user.email ?? '',
+    customerPhone: body.customerPhone,
+    shippingAddress: body.shippingAddress,
+    giftWrapped: body.giftWrapped,
+    notes: body.notes,
+  };
+}
 
-  // What delivery costs on this order. For a card payment the figure is taken
-  // from the parked checkout rather than asked again: courier rates move, and a
-  // fresh quote a rupee different from the one the client was charged would see
-  // their own payment rejected as a mismatch.
-  let shippingINR = 0;
-  let codFeeINR = 0;
-  const parkedId = body.payment?.razorpay_order_id;
-  const parked = parkedId
-    ? (
-        await getDb(c.env)
-          .from('pending_checkouts')
-          .select('shipping_inr, cod_fee_inr')
-          .eq('razorpay_order_id', parkedId)
-          .maybeSingle()
-      ).data
-    : null;
-
-  if (parked) {
-    shippingINR = Math.round(Number(parked.shipping_inr) || 0);
-    codFeeINR = Math.round(Number(parked.cod_fee_inr) || 0);
-  } else {
-    const quote = await quoteShipping(c.env, {
-      pincode: pincodeOf(shippingAddress),
-      cod: paymentMethod === 'COD',
-      goodsINR: priced.totalINR,
-      pieces: priced.lines.reduce((n, l) => n + l.quantity, 0),
-    });
-    shippingINR = quote.shippingINR;
-    codFeeINR = quote.codFeeINR;
+/**
+ * Cash on delivery.
+ *
+ * Priced fresh, with delivery and the cash fee quoted fresh. Anything the
+ * browser sends about a card payment is ignored: a COD order used to be able
+ * to borrow the delivery charge from a parked card checkout and skip the COD
+ * fee.
+ */
+async function placeCodOrder(c: Context<AppEnv>, body: OrderBody) {
+  const user = currentUser(c)!;
+  if (!(await withinRate(c, `cod:${user.sub}`, 5, 60 * 60))) {
+    return c.json({ error: 'Too many cash-on-delivery orders. Please pay online, or try again later.' }, 429);
   }
+  const problem = await codProblem(c.env, user.sub);
+  if (problem) throw new CartError(problem);
 
-  const payableINR = priced.totalINR + shippingINR + codFeeINR;
+  const priced = await priceItems(c.env, body.items);
+  const quote = await quoteShipping(c.env, {
+    pincode: pincodeOf(body.shippingAddress),
+    cod: true,
+    goodsINR: priced.totalINR,
+    pieces: priced.lines.reduce((n, l) => n + l.quantity, 0),
+  });
 
-  let paymentStatus: 'Pending' | 'Paid' = 'Pending';
-  let razorpayOrderId: string | null = null;
-  let razorpayPaymentId: string | null = null;
+  const written = await writeOrder(c.env, {
+    ...customerOf(c, body),
+    priced,
+    shippingINR: quote.shippingINR,
+    codFeeINR: quote.codFeeINR,
+    paymentMethod: 'COD',
+    paymentStatus: 'Pending',
+    razorpayOrderId: null,
+    razorpayPaymentId: null,
+  });
+  if (written === 'duplicate') throw new Error('A cash order cannot be a duplicate payment');
+  return c.json(written, 201);
+}
 
-  if (paymentMethod === 'Razorpay') {
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = body.payment ?? {};
-    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
-      return c.json({ error: 'Missing Razorpay payment details' }, 400);
-    }
-    const valid = await verifyRazorpaySignature(c.env, razorpay_order_id, razorpay_payment_id, razorpay_signature);
-    if (!valid) return c.json({ error: 'Payment verification failed' }, 400);
+/**
+ * A card, UPI or net-banking payment that Razorpay has taken.
+ *
+ * The order is written from the basket parked when the payment window opened
+ * — the prices and delivery the client was actually charged — not from a fresh
+ * price. A price edit or a sold-out piece in the minutes between used to leave
+ * the client charged with no order.
+ */
+async function confirmCardOrder(c: Context<AppEnv>, body: OrderBody) {
+  const user = currentUser(c)!;
+  const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = body.payment ?? {};
+  if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+    return c.json({ error: 'Missing Razorpay payment details' }, 400);
+  }
+  const valid = await verifyRazorpaySignature(c.env, razorpay_order_id, razorpay_payment_id, razorpay_signature);
+  if (!valid) return c.json({ error: 'Payment verification failed' }, 400);
 
-    // A valid signature only proves a payment exists — not that it was for this
-    // cart, and not that it has not already been spent on another order. Both
-    // have to be checked against Razorpay and against our own orders table.
-    const payment = await fetchRazorpayPayment(c.env, razorpay_payment_id);
-    const expectedPaise = Math.round(payableINR * 100);
+  const db = getDb(c.env);
 
-    const mismatch = !payment
-      ? 'no such payment at Razorpay'
-      : payment.order_id !== razorpay_order_id
-        ? `payment belongs to order ${payment.order_id}`
-        : payment.currency !== 'INR'
-          ? `currency ${payment.currency}`
-          : payment.status !== 'captured' && payment.status !== 'authorized'
-            ? `status ${payment.status}`
-            : payment.amount !== expectedPaise
-              ? `paid ${payment.amount} paise, cart is ${expectedPaise}`
-              : null;
-
-    if (mismatch) {
-      // Log loudly: a real customer may have been charged, and that money must
-      // not disappear silently just because we refused the order.
-      console.error(
-        `Rejected Razorpay payment ${razorpay_payment_id} (order ${razorpay_order_id}): ${mismatch}`
-      );
-      return c.json({ error: 'Payment does not match this order' }, 400);
-    }
-
-    // The webhook may have written this order already — it usually reaches us
-    // before the client's browser does. By this point the payment has been
-    // verified against Razorpay and against this cart's total, so the order it
-    // produced is this client's own: hand it back rather than refusing. A
-    // stranger cannot get here, since the signature cannot be forged without
-    // the key secret.
-    const { data: settled } = await getDb(c.env)
+  // The webhook usually gets here first. The signature cannot be forged, so the
+  // order it wrote is this payer's: hand it back.
+  const settledOrder = async () => {
+    const { data } = await db
       .from('orders')
       .select('*, order_items(*)')
       .eq('razorpay_payment_id', razorpay_payment_id)
       .maybeSingle();
-    if (settled) {
-      console.log(`Payment ${razorpay_payment_id} already settled as ${settled.order_number}`);
-      return c.json(rowToOrder(settled), 200);
+    return data;
+  };
+  const settled = await settledOrder();
+  if (settled) {
+    if (settled.user_id && settled.user_id !== user.sub) {
+      return c.json({ error: 'This payment has already been used' }, 409);
     }
+    return c.json(rowToOrder(settled), 200);
+  }
 
-    paymentStatus = 'Paid';
-    razorpayOrderId = razorpay_order_id;
-    razorpayPaymentId = razorpay_payment_id;
-  } else if (paymentMethod !== 'COD') {
-    return c.json({ error: 'Unsupported payment method' }, 400);
+  const { data: parked } = await db
+    .from('pending_checkouts')
+    .select('*')
+    .eq('razorpay_order_id', razorpay_order_id)
+    .maybeSingle();
+  if (parked?.user_id && parked.user_id !== user.sub) {
+    console.error(`Payment ${razorpay_payment_id}: parked checkout belongs to another account`);
+    return c.json({ error: 'Payment does not match this order' }, 400);
+  }
+
+  let priced: PricedForOrder;
+  let shippingINR: number;
+  let codFeeINR = 0;
+  const snapshot = parked ? fromSnapshot(parked.priced) : null;
+
+  if (snapshot && parked?.total_inr !== null && parked?.total_inr !== undefined) {
+    priced = snapshot;
+    shippingINR = Math.round(Number(parked.shipping_inr) || 0);
+    codFeeINR = Math.round(Number(parked.cod_fee_inr) || 0);
+  } else {
+    // A checkout parked before migration 024, or one that could not be parked:
+    // price it again, as before.
+    priced = await priceItems(c.env, parked?.items ?? body.items);
+    if (parked) {
+      shippingINR = Math.round(Number(parked.shipping_inr) || 0);
+      codFeeINR = Math.round(Number(parked.cod_fee_inr) || 0);
+    } else {
+      const quote = await quoteShipping(c.env, {
+        pincode: pincodeOf(body.shippingAddress),
+        cod: false,
+        goodsINR: priced.totalINR,
+        pieces: priced.lines.reduce((n, l) => n + l.quantity, 0),
+      });
+      shippingINR = quote.shippingINR;
+      codFeeINR = quote.codFeeINR;
+    }
+  }
+
+  const expectedPaise = Math.round((priced.totalINR + shippingINR + codFeeINR) * 100);
+  const payment = await fetchRazorpayPayment(c.env, razorpay_payment_id);
+  const mismatch = !payment
+    ? 'no such payment at Razorpay'
+    : payment.order_id !== razorpay_order_id
+      ? `payment belongs to order ${payment.order_id}`
+      : payment.currency !== 'INR'
+        ? `currency ${payment.currency}`
+        : payment.status !== 'captured' && payment.status !== 'authorized'
+          ? `status ${payment.status}`
+          : payment.amount !== expectedPaise
+            ? `paid ${payment.amount} paise, basket is ${expectedPaise}`
+            : null;
+  if (mismatch) {
+    // Log loudly: a real customer may have been charged.
+    console.error(`Rejected Razorpay payment ${razorpay_payment_id} (order ${razorpay_order_id}): ${mismatch}`);
+    return c.json({ error: 'Payment does not match this order' }, 400);
+  }
+
+  if (payment!.status === 'authorized') {
+    const captured = await captureRazorpayPayment(c.env, razorpay_payment_id, payment!.amount);
+    if (captured?.status !== 'captured') {
+      return c.json(
+        {
+          error:
+            'Your bank has not released the payment yet. If money has left your account and no order appears within an hour, write to us and we will sort it out.',
+        },
+        502
+      );
+    }
   }
 
   const written = await writeOrder(c.env, {
+    ...customerOf(c, body),
     priced,
     shippingINR,
     codFeeINR,
-    userId: user?.sub ?? null,
-    customerName,
-    customerEmail: customerEmail ?? user?.email ?? '',
-    customerPhone,
-    shippingAddress,
-    paymentMethod,
-    paymentStatus,
-    razorpayOrderId,
-    razorpayPaymentId,
-    giftWrapped,
-    notes,
+    paymentMethod: 'Razorpay',
+    paymentStatus: 'Paid',
+    razorpayOrderId: razorpay_order_id,
+    razorpayPaymentId: razorpay_payment_id,
   });
 
   if (written === 'duplicate') {
-    // The webhook got there in the moment between the check above and this
-    // insert. The money is accounted for either way, so the client is shown
-    // the order rather than an error.
-    const { data: settled } = await getDb(c.env)
-      .from('orders')
-      .select('*, order_items(*)')
-      .eq('razorpay_payment_id', razorpayPaymentId)
-      .maybeSingle();
-    if (settled) return c.json(rowToOrder(settled), 200);
+    const again = await settledOrder();
+    if (again) return c.json(rowToOrder(again), 200);
     return c.json({ error: 'This payment has already been used' }, 409);
   }
 
-  if (razorpayOrderId) {
-    await getDb(c.env).from('pending_checkouts').delete().eq('razorpay_order_id', razorpayOrderId);
-  }
-
+  await db.from('pending_checkouts').delete().eq('razorpay_order_id', razorpay_order_id);
   return c.json(written, 201);
-});
+}
 
 // ---------------------------------------------------------------- shipping
 
@@ -201,7 +283,7 @@ app.post('/api/orders/:id/ship', requireAdmin, async c => {
   }
 
   const db = getDb(c.env);
-  const orderId = c.req.param('id');
+  const orderId = c.req.param('id')!;
   const { data: row } = await db
     .from('orders')
     .select('*, order_items(*)')
@@ -383,9 +465,8 @@ app.post('/api/shipping/serviceability', async c => {
 /**
  * Everything that must happen once an order becomes Cancelled.
  *
- * Called from two places — the panel and the client's own cancel button — and
- * it must be safe to reach twice: an order already carrying a cancelled_at is
- * left alone, so a second press cannot restock the same pieces again.
+ * Called when the panel moves an order into Cancelled. Safe to reach twice: the
+ * stock goes back only if the order's stock_returned flag says it has not yet.
  *
  * Nothing in here is allowed to fail the cancellation. A courier that will not
  * answer, or a restock that errors, is logged and stepped over; the client has
@@ -409,15 +490,11 @@ async function settleCancellation(
     }
   }
 
-  // The pieces go back on the shelf.
-  for (const item of row.order_items ?? []) {
-    const { error: stockErr } = await db.rpc('increment_stock', {
-      p_product_id: item.product_id,
-      p_quantity: item.quantity,
-    });
-    if (stockErr) {
-      console.error(`Could not restock ${item.product_id}: ${stockErr.message}`);
-    }
+  // The pieces go back on the shelf — once, however often this is reached.
+  try {
+    await returnOrderStock(env, row.id, row.order_items ?? []);
+  } catch (err: any) {
+    console.error(`Could not restock order ${row.order_number}: ${err?.message}`);
   }
 
   // Money that has been taken and is no longer owed is money to be sent back.
@@ -462,73 +539,9 @@ function statusFromCourier(scan: string | null | undefined): 'Out for Delivery' 
   return null;
 }
 
-/** Statuses a client may still cancel from. Once it is with the courier, no. */
-const CANCELLABLE = ['Placed', 'Accepted', 'In Process'];
-
-/**
- * A client cancelling their own order.
- *
- * Deliberately narrower than the panel's power: only their own order, only
- * before it has been handed to a courier. Past that point the parcel is moving
- * and stopping it is a conversation, not a button.
- */
-app.post('/api/orders/:orderNumber/cancel', requireAuth, async c => {
-  const user = currentUser(c)!;
-  const db = getDb(c.env);
-  const { reason } = await c.req.json<{ reason?: string }>().catch(() => ({ reason: undefined }));
-
-  const { data: row, error } = await db
-    .from('orders')
-    .select('*, order_items(*)')
-    .eq('order_number', c.req.param('orderNumber'))
-    .maybeSingle();
-  if (error) throw new Error(error.message);
-
-  // Same silence as elsewhere: not yours and not there read alike.
-  if (!row || (user.role !== 'admin' && row.user_id !== user.sub)) {
-    return c.json({ error: 'Order not found' }, 404);
-  }
-
-  if (row.order_status === 'Cancelled') {
-    // Already done is not an error; the client only wants to see it cancelled.
-    return c.json(rowToOrder(row));
-  }
-
-  if (row.awb_number || !CANCELLABLE.includes(row.order_status)) {
-    throw new CartError(
-      'This order is already on its way, so it cannot be cancelled here. Write to us and we will help.'
-    );
-  }
-
-  const { data: updated, error: updateErr } = await db
-    .from('orders')
-    .update({ order_status: 'Cancelled' })
-    .eq('id', row.id)
-    .eq('order_status', row.order_status) // lost race = someone else moved it on
-    .select('*, order_items(*)')
-    .maybeSingle();
-  if (updateErr) throw new Error(updateErr.message);
-  if (!updated) {
-    throw new CartError('This order has just been updated. Reload the page and try again.');
-  }
-
-  // An administrator can reach this route too; the record should say who it
-  // actually was, not who the route was written for.
-  await settleCancellation(
-    c.env,
-    db,
-    updated,
-    user.role === 'admin' ? 'admin' : 'customer',
-    reason
-  );
-
-  const { data: fresh } = await db
-    .from('orders')
-    .select('*, order_items(*)')
-    .eq('id', row.id)
-    .maybeSingle();
-  return c.json(rowToOrder(fresh ?? updated));
-});
+// Clients cannot cancel an order themselves: under the December 2026 policy an
+// order cannot be cancelled once confirmed. The shop still can, from the panel,
+// through PUT /api/orders/:id/status.
 
 /** Marks a refund as sent. The money moves in Razorpay; this records that it did. */
 app.put('/api/orders/:id/refund', requireAdmin, async c => {
@@ -552,7 +565,7 @@ app.put('/api/orders/:id/status', requireAdmin, async c => {
   if (!allowed.includes(status)) return c.json({ error: 'Invalid status' }, 400);
 
   const db = getDb(c.env);
-  const orderId = c.req.param('id');
+  const orderId = c.req.param('id')!;
 
   const { data: before } = await db
     .from('orders')
@@ -573,6 +586,23 @@ app.put('/api/orders/:id/status', requireAdmin, async c => {
   // Cancelled, so re-saving a cancelled order does not conjure stock.
   if (status === 'Cancelled' && before?.order_status !== 'Cancelled') {
     await settleCancellation(c.env, db, data, 'admin');
+    const { data: fresh } = await db
+      .from('orders')
+      .select('*, order_items(*)')
+      .eq('id', orderId)
+      .maybeSingle();
+    if (fresh) return c.json(rowToOrder(fresh));
+  }
+
+  // Bringing a cancelled order back takes its pieces off the shelf again. Before,
+  // the stock stayed where the cancellation had put it, and cancelling a second
+  // time added the same pieces back twice.
+  if (before?.order_status === 'Cancelled' && status !== 'Cancelled') {
+    await retakeOrderStock(c.env, orderId);
+    await db
+      .from('orders')
+      .update({ cancelled_at: null, cancelled_by: null, cancellation_reason: null })
+      .eq('id', orderId);
     const { data: fresh } = await db
       .from('orders')
       .select('*, order_items(*)')
