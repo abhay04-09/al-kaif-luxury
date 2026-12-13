@@ -4,6 +4,7 @@ import type { AppEnv } from './lib/http';
 import { CartError } from './lib/http';
 import { currentUser } from './lib/auth';
 import { clearCatalogue } from './lib/catalogue-cache';
+import { catalogueChanged } from './lib/catalogue-snapshot';
 import authRoutes from './routes/auth';
 import catalogRoutes from './routes/catalog';
 import storeSettingsRoutes from './routes/store-settings';
@@ -51,13 +52,36 @@ app.use(
 
 
 
-// Anything that changes data may change the catalogue: products, prices,
-// categories, offers, price bands. Drop this instance's cached copy.
+/**
+ * Writes that cannot change the catalogue. Everything else that succeeds —
+ * product, price, category, offer and band edits, and every order or order
+ * status change, which moves stock — throws the saved catalogue away.
+ * (Signing in must not: each sign-in would read the whole catalogue again.)
+ */
+const LEAVES_CATALOGUE = [
+  '/api/auth/',
+  '/api/newsletter',
+  '/api/shipping/',
+  '/api/payments/razorpay/order',
+  '/api/uploads',
+  '/api/images/',
+  '/api/users/',
+];
+
 app.use('*', async (c, next) => {
   await next();
-  if (c.req.method !== 'GET' && c.req.method !== 'OPTIONS' && c.req.method !== 'HEAD') {
-    clearCatalogue();
-  }
+  const method = c.req.method;
+  if (method === 'GET' || method === 'OPTIONS' || method === 'HEAD') return;
+  if (c.res.status >= 400) return;
+  if (LEAVES_CATALOGUE.some(prefix => c.req.path.startsWith(prefix))) return;
+  clearCatalogue();
+  catalogueChanged(c.env, p => {
+    try {
+      c.executionCtx.waitUntil(p);
+    } catch {
+      // No execution context (tests).
+    }
+  });
 });
 
 app.onError((err, c) => {

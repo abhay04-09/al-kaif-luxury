@@ -6,6 +6,7 @@ import { CartError } from '../lib/http';
 import type { AppEnv } from '../lib/http';
 import { fetchAll } from '../lib/fetch-all';
 import { readCatalogue, storeCatalogue } from '../lib/catalogue-cache';
+import { catalogueRows } from '../lib/catalogue-snapshot';
 
 /**
  * The columns a product card, the bag and the checkout need. ?view=card leaves
@@ -16,8 +17,25 @@ const CARD_COLUMNS = [
   'id', 'name', 'subtitle', 'category', 'subcategory', 'price_inr', 'mrp_inr', 'price_usd',
   'image', 'featured', 'is_new_arrival', 'in_stock', 'stock_quantity', 'low_stock_threshold',
   'net_quantity', 'sku', 'sizes', 'colour_name', 'colour_group', 'colour_hex', 'created_at',
-  'archived', 'specifications->material',
-].join(', ');
+  'archived',
+];
+
+/** A database row cut down to what a card shows: the long text and gallery left out. */
+function cardRow(row: any): any {
+  const out: any = {};
+  for (const column of CARD_COLUMNS) out[column] = row[column];
+  const material = row.specifications?.material;
+  out.specifications = material ? { material } : {};
+  return out;
+}
+
+/**
+ * Pasted into a filter, a comma or a bracket in a search term could rewrite
+ * the filter around it. Only the characters a client could reasonably be
+ * searching for survive.
+ */
+const safeSearch = (search: string) =>
+  String(search).replace(/[^\p{L}\p{N} .&-]/gu, ' ').trim().slice(0, 80);
 
 const app = new Hono<AppEnv>();
 
@@ -25,57 +43,63 @@ const app = new Hono<AppEnv>();
 
 app.get('/api/products', async c => {
   const { category, subcategory, search, featured, newArrival, archived, tier, view } = c.req.query();
-  const db = getDb(c.env);
-  const wantArchived = archived === 'true';
   const card = view === 'card';
 
-  // The archive is the panel's business and is never cached.
-  const cacheKey = wantArchived ? null : new URL(c.req.url).search;
-  const headers = wantArchived
-    ? { 'Cache-Control': 'no-store' }
-    : { 'Cache-Control': 'public, max-age=30, stale-while-revalidate=120' };
-  if (cacheKey !== null) {
-    const cached = readCatalogue(cacheKey);
-    if (cached) return c.body(cached, 200, { ...headers, 'Content-Type': 'application/json', 'X-Catalogue-Cache': 'HIT' });
+  // The archive is the panel's business: read straight from the database, never cached.
+  if (archived === 'true') {
+    const db = getDb(c.env);
+    const rows = await fetchAll<any>((from, to) => {
+      let query = db
+        .from('products')
+        .select('*')
+        .eq('archived', true)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true });
+      if (category && category !== 'all') query = query.eq('category', category);
+      if (subcategory) query = query.eq('subcategory', subcategory);
+      return query.range(from, to);
+    });
+    const tiers = await getPriceTierSettings(c.env);
+    const products = rows.map(row => {
+      const product = rowToProduct(card ? cardRow(row) : row);
+      return { ...product, priceTier: priceTierOf(product.priceINR, tiers) };
+    });
+    return c.json(products, 200, { 'Cache-Control': 'no-store' });
   }
 
-  const build = (filterArchived: boolean) => {
-    let query = db
-      .from('products')
-      .select(card ? CARD_COLUMNS : '*')
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: true });
-    // Archived pieces are hidden everywhere unless they are what was asked for,
-    // so the storefront never has to know the flag exists.
-    if (filterArchived) query = query.eq('archived', wantArchived);
-    if (category && category !== 'all') query = query.eq('category', category);
-    if (subcategory) query = query.eq('subcategory', subcategory);
-    if (featured === 'true') query = query.eq('featured', true);
-    if (newArrival === 'true') query = query.eq('is_new_arrival', true);
-    if (search) {
-      // Pasted straight into a PostgREST filter, a comma or a bracket in the
-      // search term rewrites the filter around it. Only the characters a client
-      // could reasonably be searching for survive.
-      const safe = String(search).replace(/[^\p{L}\p{N} .&-]/gu, ' ').trim().slice(0, 80);
-      if (safe) {
-        query = query.or(
-          `name.ilike.%${safe}%,description.ilike.%${safe}%,subtitle.ilike.%${safe}%`
-        );
-      }
-    }
-    return query;
-  };
+  const headers = { 'Cache-Control': 'public, max-age=30, stale-while-revalidate=120' };
+  const cacheKey = new URL(c.req.url).search;
+  const cached = readCatalogue(cacheKey);
+  if (cached) return c.body(cached, 200, { ...headers, 'Content-Type': 'application/json', 'X-Catalogue-Cache': 'HIT' });
 
-  // Every piece, a page at a time: Supabase stops at 1,000 rows otherwise.
-  const data = await fetchAll<any>((from, to) => build(true).range(from, to));
+  // Cut from the saved catalogue (see lib/catalogue-snapshot), not read from
+  // Supabase each time.
+  const defer = (p: Promise<unknown>) => {
+    try {
+      c.executionCtx.waitUntil(p);
+    } catch {
+      // No execution context (tests): let it run on its own.
+    }
+  };
+  let rows = await catalogueRows(c.env, defer);
+  if (category && category !== 'all') rows = rows.filter(r => r.category === category);
+  if (subcategory) rows = rows.filter(r => r.subcategory === subcategory);
+  if (featured === 'true') rows = rows.filter(r => r.featured === true);
+  if (newArrival === 'true') rows = rows.filter(r => r.is_new_arrival === true);
+  if (search) {
+    const term = safeSearch(search).toLowerCase();
+    if (term) {
+      rows = rows.filter(r =>
+        [r.name, r.description, r.subtitle].some(v => typeof v === 'string' && v.toLowerCase().includes(term))
+      );
+    }
+  }
 
   // The band is worked out from the price every time it is asked for, so a
   // piece cannot be sitting in Premium with a Classic price beside it.
   const tiers = await getPriceTierSettings(c.env);
-  let products = data.map(row => {
-    const product = rowToProduct(
-      card ? { ...row, specifications: row.material ? { material: row.material } : {} } : row
-    );
+  let products = rows.map(row => {
+    const product = rowToProduct(card ? cardRow(row) : row);
     return { ...product, priceTier: priceTierOf(product.priceINR, tiers) };
   });
 
@@ -85,15 +109,22 @@ app.get('/api/products', async c => {
   }
 
   const body = JSON.stringify(products);
-  if (cacheKey !== null) storeCatalogue(cacheKey, body);
+  storeCatalogue(cacheKey, body);
   return c.body(body, 200, { ...headers, 'Content-Type': 'application/json' });
 });
 
 app.get('/api/products/:id', async c => {
-  const db = getDb(c.env);
-  const { data } = await db.from('products').select('*').eq('id', c.req.param('id')).maybeSingle();
-  // An archived piece stays gone even for someone holding an old link.
-  if (!data || data.archived) return c.json({ error: 'Product not found' }, 404);
+  // From the saved catalogue too: it holds every piece that is not archived,
+  // and an archived piece stays gone even for someone holding an old link.
+  const rows = await catalogueRows(c.env, p => {
+    try {
+      c.executionCtx.waitUntil(p);
+    } catch {
+      // No execution context (tests).
+    }
+  });
+  const data = rows.find(r => r.id === c.req.param('id'));
+  if (!data) return c.json({ error: 'Product not found' }, 404);
   return c.json(rowToProduct(data));
 });
 

@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { requireAdmin } from '../lib/auth';
 import type { AppEnv } from '../lib/http';
+import { CACHE_PREFIX } from '../lib/catalogue-snapshot';
 
 const app = new Hono<AppEnv>();
 
@@ -112,6 +113,8 @@ function widthFor(requested: number | null): number | null {
 
 app.get('/api/images/*', async c => {
   const key = c.req.path.replace('/api/images/', '');
+  // The bucket also holds the saved catalogue (raw database rows): not a picture.
+  if (key.startsWith(CACHE_PREFIX)) return c.json({ error: 'Image not found' }, 404);
 
   // A smaller copy when one is asked for and exists; the original otherwise,
   // so a photograph never fails to appear merely because it has no variant.
