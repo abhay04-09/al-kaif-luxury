@@ -121,7 +121,7 @@ export default function TermsPage() {
         <p>In line with the Consumer Protection (E-Commerce) Rules, 2020:</p>
         <List
           items={[
-            `Name: ${legal.grievanceOfficer}`,
+            `Name: ${legal.grievanceOfficer} (${legal.grievanceOfficerRole})`,
             <>
               Email:{" "}
               <a className={link} href={`mailto:${legal.email}`}>
