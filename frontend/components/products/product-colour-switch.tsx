@@ -1,6 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { useSession } from "@/components/auth/session-provider";
+
+// Where the shop's admin panel lives, for the editor-only link below.
+const ADMIN_URL = (
+  process.env.NEXT_PUBLIC_ADMIN_URL ?? "https://al-kaiff-admin.pages.dev"
+).replace(/\/$/, "");
 import { AddToCartButton } from "@/components/products/add-to-cart-button";
 import { ColourOptions } from "@/components/products/colour-options";
 import { ProductGallery } from "@/components/products/product-gallery";
@@ -24,15 +30,17 @@ import type { Product } from "@/types/product";
  */
 export function ProductColourSwitch({
   options,
-  initialId,
-  adminUrl = null
+  initialId
 }: {
   /** Every colour of this design, the one being viewed included. One entry when there are no other colours. */
   options: Product[];
   initialId: string;
-  /** The admin panel's address, given only to the shop's own admin account. */
-  adminUrl?: string | null;
 }) {
+  // Shown to the shop's own admin account only, worked out in the browser so
+  // the page itself stays the same cached copy for everyone. It opens the admin
+  // panel, which asks for its own sign-in and does the editing and the checks.
+  const { user } = useSession();
+  const adminUrl = user?.role === "admin" ? ADMIN_URL : null;
   const [selectedId, setSelectedId] = useState(initialId);
   const product = options.find((item) => item.id === selectedId) ?? options[0];
 

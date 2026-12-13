@@ -55,10 +55,18 @@ export type ApiCategory = {
   children?: ApiCategory[];
 };
 
-/** Server-side fetch with short caching so pages stay fast but fresh. */
-export async function apiGet<T>(path: string, revalidate = 60): Promise<T | null> {
+/**
+ * Server-side fetch with short caching so pages stay fast but fresh. Tags let
+ * a route handler throw one answer away early (see revalidateTag) when it
+ * knows it has changed.
+ */
+export async function apiGet<T>(
+  path: string,
+  revalidate = 60,
+  tags?: string[]
+): Promise<T | null> {
   try {
-    const res = await fetch(`${API_BASE}${path}`, { next: { revalidate } });
+    const res = await fetch(`${API_BASE}${path}`, { next: { revalidate, tags } });
     if (!res.ok) return null;
     return (await res.json()) as T;
   } catch (error) {

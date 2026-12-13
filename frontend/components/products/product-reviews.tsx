@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Star, BadgeCheck, Pin } from "lucide-react";
+import { useSession } from "@/components/auth/session-provider";
 import { Stars } from "./stars";
 
 export type Review = {
@@ -33,14 +34,17 @@ export function ProductReviews({
   productSlug,
   reviews,
   summary,
-  signedIn,
 }: {
   productId: string;
   productSlug: string;
   reviews: Review[];
   summary: ReviewSummary;
-  signedIn: boolean;
 }) {
+  // Read in the browser, so the page around it can be one cached copy for
+  // everyone. Until the session is known, neither the form nor the sign-in
+  // prompt is shown, rather than one flashing into the other.
+  const { status } = useSession();
+  const signedIn = status === "authenticated";
   const [rating, setRating] = useState(0);
   const [hover, setHover] = useState(0);
   const [body, setBody] = useState("");
@@ -154,7 +158,7 @@ export function ProductReviews({
             Posted under your account name. You can change or remove it later.
           </p>
         </form>
-      ) : (
+      ) : status === "loading" ? null : (
         <p className="mt-8 border border-white/10 bg-onyx/40 px-5 py-4 text-sm text-porcelain/75">
           <Link
             className="text-gold-light underline-offset-4 hover:underline"

@@ -199,6 +199,11 @@ export type StoreReviewSummary = {
   breakdown: { stars: number; count: number }[];
 };
 
+/** The cache tag on one piece's reviews, cleared when a review is posted. */
+export function reviewsTag(productId: string): string {
+  return `reviews:${productId}`;
+}
+
 /**
  * What clients have said about a piece.
  *
@@ -211,7 +216,8 @@ export async function getProductReviews(
 ): Promise<{ reviews: StoreReview[]; summary: StoreReviewSummary }> {
   const data = await apiGet<{ reviews: StoreReview[]; summary: StoreReviewSummary }>(
     `/api/products/${encodeURIComponent(productId)}/reviews`,
-    30
+    30,
+    [reviewsTag(productId)]
   );
   return (
     data ?? {

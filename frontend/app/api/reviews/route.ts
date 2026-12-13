@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { revalidatePath, revalidateTag } from "next/cache";
+import { reviewsTag } from "@/lib/product-service";
 import { API_BASE } from "@/lib/api";
 import { getSessionToken } from "@/lib/session";
 
@@ -38,6 +40,14 @@ export async function POST(request: Request) {
       }
     );
     const data = await upstream.json().catch(() => ({}));
+    if (upstream.ok) {
+      // Product pages are cached, and the writer reloads to see their review.
+      // The reviews are fetched afresh on the next request (expire 0: never
+      // served stale), and every product page is rebuilt as it is next opened —
+      // the page's address is not known here, only the piece's id.
+      revalidateTag(reviewsTag(productId), { expire: 0 });
+      revalidatePath("/products/[slug]", "page");
+    }
     return NextResponse.json(data, { status: upstream.status });
   } catch {
     return NextResponse.json(

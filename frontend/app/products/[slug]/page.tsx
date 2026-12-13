@@ -16,12 +16,6 @@ import {
 import { absoluteUrl, displayName, metaDescription, SITE_NAME } from "@/lib/site";
 import type { Product } from "@/types/product";
 import { ProductReviews } from "@/components/products/product-reviews";
-import { getCurrentUser, getSessionToken } from "@/lib/session";
-
-// Where the shop's admin panel lives, for the editor-only link below.
-const ADMIN_URL = (
-  process.env.NEXT_PUBLIC_ADMIN_URL ?? "https://al-kaiff-admin.pages.dev"
-).replace(/\/$/, "");
 
 type ProductDetailPageProps = {
   params: Promise<{
@@ -29,9 +23,19 @@ type ProductDetailPageProps = {
   }>;
 };
 
-// Pages are rendered on demand from the live catalogue, so nothing is baked in
-// at build time — new products appear as soon as they are added in the admin panel.
-export const dynamic = "force-dynamic";
+// Each page is built the first time it is asked for and then served from the
+// cache, refreshed in the background at most every minute (sooner where a
+// request below asks for less). Nothing is built at deploy time, so a piece
+// added in the admin panel still has a page as soon as someone opens it.
+//
+// That only works because the page is the same for everyone: who is signed in
+// (the review form, the admin's edit link) is worked out in the browser by
+// those components themselves, never here.
+export const revalidate = 60;
+
+export async function generateStaticParams(): Promise<{ slug: string }[]> {
+  return [];
+}
 
 /** The words a search result and a shared link show for this piece. */
 function describe(product: Product): string {
@@ -148,16 +152,11 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
     notFound();
   }
 
-  const [catalogue, { reviews, summary }, sessionToken, viewer, categories] = await Promise.all([
+  const [catalogue, { reviews, summary }, categories] = await Promise.all([
     getStoreProducts(),
     getProductReviews(product.id),
-    getSessionToken(),
-    getCurrentUser(),
     getStoreCategories()
   ]);
-  // Shown to the shop's own admin account only; it opens the admin panel, which
-  // asks for its own sign-in and does the editing and the checks there.
-  const isAdmin = viewer?.role === "admin";
 
   // The same design in its other colours: pieces that share this one's colour
   // group, and are the same kind of piece. The kind is checked because a group
@@ -224,7 +223,6 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
       ) : null}
       <main className="mx-auto min-h-screen max-w-7xl px-5 pb-24 pt-8 sm:px-8 sm:pt-12 lg:px-10">
         <ProductColourSwitch
-          adminUrl={isAdmin ? ADMIN_URL : null}
           initialId={product.id}
           options={colours}
         />
@@ -232,7 +230,6 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
           productId={product.id}
           productSlug={product.slug}
           reviews={reviews}
-          signedIn={Boolean(sessionToken)}
           summary={summary}
         />
 
