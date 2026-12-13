@@ -257,6 +257,14 @@ export const OrdersPage: React.FC = () => {
               <div>
                 <div className="flex items-center gap-3">
                   <span className="font-serif text-lg text-[#B8860B]">{o.orderNumber}</span>
+                  {o.oversold && (
+                    <span
+                      className="ml-2 text-[10px] uppercase tracking-wider px-2 py-0.5 border border-red-300 bg-red-50 text-red-700"
+                      title="A piece in this order sold with not enough stock. Check the shelf before packing."
+                    >
+                      Oversold
+                    </span>
+                  )}
                   <span className={`px-2 py-0.5 text-[10px] rounded-full border ${STATUS_BADGES[o.orderStatus] ?? STATUS_BADGES['Placed']}`}>
                     {o.orderStatus}
                   </span>

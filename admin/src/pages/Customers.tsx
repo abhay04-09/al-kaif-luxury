@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Loader2, Search, Shield, ShoppingBag, UserRound } from 'lucide-react';
+import { toast } from 'react-hot-toast';
 import { apiJson } from '../api';
 import { Customer, Order } from '../types';
 import { ExportButton } from '../components/ExportButton';
@@ -30,6 +31,26 @@ export const CustomersPage: React.FC = () => {
   const [query, setQuery] = useState('');
   const [orders, setOrders] = useState<Order[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [savingCod, setSavingCod] = useState<string | null>(null);
+
+  // Switch cash on delivery off for a number that keeps refusing COD parcels,
+  // as the delivery policy allows — or back on.
+  const toggleCod = async (person: Customer) => {
+    const disabled = !person.codDisabled;
+    setSavingCod(person.id);
+    try {
+      await apiJson(`/api/users/${person.id}/cod`, {
+        method: 'PUT',
+        body: JSON.stringify({ disabled }),
+      });
+      setCustomers(list => list.map(c => (c.id === person.id ? { ...c, codDisabled: disabled } : c)));
+      toast.success(disabled ? 'Cash on delivery switched off' : 'Cash on delivery switched on');
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not change cash on delivery');
+    } finally {
+      setSavingCod(null);
+    }
+  };
 
   useEffect(() => {
     Promise.all([apiJson<Customer[]>('/api/users'), apiJson<Order[]>('/api/orders')])
@@ -255,6 +276,25 @@ export const CustomersPage: React.FC = () => {
                 <tr className="bg-[#F5F2EB]">
                   <td colSpan={7} className="p-0">
                     <div className="px-4 py-4 border-l-2 border-[#B8860B]">
+                      <div className="mb-4 flex flex-wrap items-center gap-3 text-xs">
+                        <span className="text-[#6B7280]">
+                          Cash on delivery:{' '}
+                          <strong className={person.codDisabled ? 'text-red-700' : 'text-[#18181B]'}>
+                            {person.codDisabled ? 'Off' : 'On'}
+                          </strong>
+                        </span>
+                        <button
+                          type="button"
+                          disabled={savingCod === person.id}
+                          onClick={event => {
+                            event.stopPropagation();
+                            toggleCod(person);
+                          }}
+                          className="border border-[#B8860B]/50 px-3 py-1 uppercase tracking-wider text-[10px] text-[#996515] transition-colors duration-200 hover:bg-[#B8860B]/10 disabled:opacity-50"
+                        >
+                          {person.codDisabled ? 'Allow COD' : 'Switch COD off'}
+                        </button>
+                      </div>
                       <p className="text-[10px] uppercase tracking-[0.2em] text-[#6B7280] mb-3">
                         {person.name}&rsquo;s orders
                       </p>

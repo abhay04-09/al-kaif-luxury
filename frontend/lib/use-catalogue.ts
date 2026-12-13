@@ -26,7 +26,7 @@ function normalize(product: ApiProduct, slug?: string): Product {
     currency: "INR",
     image: product.image,
     gallery: product.secondaryImages ?? [],
-    description: product.description,
+    description: product.description ?? "",
     details: [],
     material: typeof specs.material === "string" ? specs.material : "",
     inStock: product.inStock ?? true,
@@ -67,7 +67,9 @@ export function useCatalogue() {
         .then((res) => (res.ok ? res.json() : []))
         .catch(() => []);
 
-    const products = Promise.all([read("/api/products"), read("/api/offers"), read("/api/tiers")])
+    // The bag and checkout need prices, stock and photos, not descriptions:
+    // the card view leaves the long text out of a 1 MB answer.
+    const products = Promise.all([read("/api/products?view=card"), read("/api/offers"), read("/api/tiers")])
       .then(([data, running, bands]: [ApiProduct[], StoreOffer[], OfferBand[]]) => {
         if (cancelled || !Array.isArray(data)) return;
         const slugs = slugsById(data);

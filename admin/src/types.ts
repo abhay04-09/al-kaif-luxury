@@ -138,6 +138,8 @@ export interface Order {
   cancelledBy?: string | null;
   /** null when nothing is owed, 'Due' once a paid order is cancelled, 'Refunded' after. */
   refundStatus?: string | null;
+  /** A piece was sold with not enough stock on the shelf; the shop must act. */
+  oversold?: boolean;
   shipmozoOrderId?: string | null;
   awbNumber?: string | null;
   courierName?: string | null;
@@ -195,8 +197,10 @@ export interface Customer {
   /** The delivery address they saved to their account, if any. */
   address?: string | null;
   createdAt: string | null;
-  /** 'Email' for a password account, 'Google' for one created by Google sign-in. */
-  signUpMethod: 'Email' | 'Google';
+  /** 'Email' for a password account, 'Google' for Google sign-in, 'Mobile' for OTP. */
+  signUpMethod: 'Email' | 'Google' | 'Mobile';
+  /** Cash on delivery switched off for this customer (repeated refused parcels). */
+  codDisabled?: boolean;
   orderCount: number;
   totalSpentINR: number;
   lastOrderAt: string | null;

@@ -92,8 +92,7 @@ export default function RefundPolicyPage() {
               "Cash on Delivery",
               "Your bank account or UPI ID (we will ask for it)",
               `${legal.refundDays} business days`
-            ],
-            ["Store credit (if you choose it)", "Your AL-KAIF account", "Within 24 hours"]
+            ]
           ]}
         />
         <p>
