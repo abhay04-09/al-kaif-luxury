@@ -390,7 +390,7 @@ export default async function OrderPage({
           </Link>
           <Link
             className="inline-flex min-h-12 items-center px-4 text-[0.7rem] uppercase tracking-luxury text-porcelain/70 transition hover:text-gold-light"
-            href="/contact"
+            href="/query"
           >
             Need help?
           </Link>

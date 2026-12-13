@@ -62,6 +62,20 @@ const nextConfig: NextConfig = {
 
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
+  },
+
+  // Second addresses for pages that already have one. Old links (search
+  // results, payment-gateway forms, messages already sent) keep working and
+  // land on the one address that is indexed. /refund and /shipping are not
+  // here: their wording differs from the policy pages and is the shop's call.
+  async redirects() {
+    return [
+      { source: "/privacy", destination: "/privacy-policy", permanent: true },
+      { source: "/return-policy", destination: "/refund-policy", permanent: true },
+      { source: "/terms-and-conditions", destination: "/terms", permanent: true },
+      { source: "/contact", destination: "/query", permanent: true },
+      { source: "/support", destination: "/query", permanent: true }
+    ];
   }
 };
 

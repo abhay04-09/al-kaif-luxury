@@ -294,7 +294,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
         <div className="text-center">
           <h1 className="font-serif text-3xl font-bold leading-tight text-brand-text sm:text-4xl">{heading}</h1>
           <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-brand-muted">
-            Every piece is quality-checked, individually curated, and dispatched with AL-KAIF's signature tamper-proof packaging.
+            Every piece is quality-checked, individually curated, and dispatched with AL-KAIF&apos;s signature tamper-proof packaging.
           </p>
         </div>
 

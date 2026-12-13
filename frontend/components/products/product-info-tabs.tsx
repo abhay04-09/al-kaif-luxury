@@ -121,7 +121,7 @@ export function ProductInfoTabs({
             </li>
             <li>
               Returns and refunds follow the{" "}
-              <Link className="text-brand-gold underline underline-offset-4" href="/return-policy">
+              <Link className="text-brand-gold underline underline-offset-4" href="/refund-policy">
                 return policy
               </Link>{" "}
               and the{" "}

@@ -274,7 +274,7 @@ export default async function ProfilePage() {
           </Link>
           <Link
             className="inline-flex min-h-12 items-center border border-graphite px-6 py-3 text-[0.7rem] uppercase tracking-luxury text-porcelain/80 transition hover:border-gold-light hover:text-gold-light"
-            href="/contact"
+            href="/query"
           >
             Need help?
           </Link>

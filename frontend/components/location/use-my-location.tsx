@@ -168,7 +168,7 @@ export function UseMyLocation({
       {blocked ? (
         <p className="mt-2 text-[0.68rem] leading-5 text-mist" role="status">
           Location is blocked for this site. Allow it from the padlock in your
-          browser's address bar, or simply type your address.
+          browser&apos;s address bar, or simply type your address.
         </p>
       ) : message ? (
         <p

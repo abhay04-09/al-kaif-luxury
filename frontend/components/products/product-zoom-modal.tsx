@@ -92,18 +92,21 @@ export function ProductZoomModal({
     setPosition({ x: 0, y: 0 });
   }, []);
 
-  const goToImage = (index: number) => {
-    resetZoom();
-    setCurrentIndex(index);
-  };
+  const goToImage = useCallback(
+    (index: number) => {
+      resetZoom();
+      setCurrentIndex(index);
+    },
+    [resetZoom]
+  );
 
-  const handlePrev = () => {
+  const handlePrev = useCallback(() => {
     if (currentIndex > 0) goToImage(currentIndex - 1);
-  };
+  }, [currentIndex, goToImage]);
 
-  const handleNext = () => {
+  const handleNext = useCallback(() => {
     if (currentIndex < images.length - 1) goToImage(currentIndex + 1);
-  };
+  }, [currentIndex, images.length, goToImage]);
 
   // Keyboard navigation & zoom
   useEffect(() => {
@@ -131,7 +134,7 @@ export function ProductZoomModal({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, currentIndex, images.length, onClose, resetZoom]);
+  }, [isOpen, currentIndex, images.length, onClose, resetZoom, handleNext, handlePrev]);
 
   // Touch handlers attached directly to container ref with { passive: false }
   useEffect(() => {

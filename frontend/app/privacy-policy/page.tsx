@@ -1,6 +1,6 @@
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
-import { Lock, Mail, Phone, ShieldCheck, Database, Cookie, Truck } from "lucide-react";
+import { Lock, Mail, Phone } from "lucide-react";
 
 export const metadata = {
   alternates: { canonical: "/privacy-policy" },

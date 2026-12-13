@@ -1,6 +1,6 @@
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
-import { RefreshCw, Video, AlertTriangle, ShieldCheck, Mail, Phone, CheckCircle2 } from "lucide-react";
+import { RefreshCw, Video, Mail, Phone } from "lucide-react";
 
 export const metadata = {
   alternates: { canonical: "/refund-policy" },

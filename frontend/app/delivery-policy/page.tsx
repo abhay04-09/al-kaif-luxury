@@ -1,6 +1,6 @@
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
-import { Truck, Mail, Phone, Clock, MapPin, PackageCheck, AlertCircle } from "lucide-react";
+import { Truck, Mail, Phone, Clock, PackageCheck } from "lucide-react";
 
 export const metadata = {
   alternates: { canonical: "/delivery-policy" },

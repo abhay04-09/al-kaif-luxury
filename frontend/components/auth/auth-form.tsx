@@ -289,7 +289,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           Privacy Policy
         </Link>{" "}
         &amp;{" "}
-        <Link className="underline-offset-4 hover:underline hover:text-gold-light" href="/terms-and-conditions">
+        <Link className="underline-offset-4 hover:underline hover:text-gold-light" href="/terms">
           Terms &amp; Conditions
         </Link>
       </p>

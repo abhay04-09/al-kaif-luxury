@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -141,7 +142,15 @@ export function LoginClient() {
 
         <div className={styles.formCard}>
           <div className={styles.logoBlock}>
-            <img src="/brand/al-kaif-brand-logo.png" alt="Al-Kaif" className={styles.logoImg} />
+            <Image
+              alt="Al-Kaif"
+              className={styles.logoImg}
+              height={573}
+              priority
+              sizes="220px"
+              src="/brand/al-kaif-brand-logo.png"
+              width={1213}
+            />
             <div className={styles.brandLine}>
               <div className={styles.bar} />
               <div className={styles.brandSub}>ARTIFICIAL&nbsp; JEWELLERY</div>
@@ -217,7 +226,7 @@ export function LoginClient() {
           </div>
           <div className={styles.terms}>
             By continuing, you agree to our <Link href="/privacy-policy">Privacy Policy</Link> &amp;{" "}
-            <Link href="/terms-and-conditions">Terms &amp; Conditions</Link>
+            <Link href="/terms">Terms &amp; Conditions</Link>
           </div>
         </div>
       </div>
