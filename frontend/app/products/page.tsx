@@ -10,6 +10,8 @@ import {
   pickHomeCollection
 } from "@/lib/home-collections";
 import type { ProductCategory } from "@/types/product";
+import type { Metadata } from "next";
+import { SITE_NAME } from "@/lib/site";
 
 type ProductsPageProps = {
   searchParams: Promise<{
@@ -61,6 +63,46 @@ function FilterBox({ title, links }: { title: string; links: FilterLink[] }) {
       </ul>
     </div>
   );
+}
+
+/**
+ * A title per category, and one canonical address per listing: sorting,
+ * stock and price filters only reorder or narrow the same pieces, so they all
+ * point back to the plain category page. Search results are not indexed.
+ */
+export async function generateMetadata({ searchParams }: ProductsPageProps): Promise<Metadata> {
+  const { category, subcategory, search, query, collection, page } = await searchParams;
+  const categories = await getStoreCategories();
+  const group = category ? categories.find((item) => item.id === category) : undefined;
+  const child = group && subcategory
+    ? group.children?.find((item) => item.id === subcategory)
+    : undefined;
+  const homeCollection = isHomeCollection(collection) ? collection : null;
+  const heading =
+    child?.name ?? group?.name ?? (homeCollection ? HOME_COLLECTION_TITLES[homeCollection] : null);
+
+  const title = heading
+    ? `${heading} | ${SITE_NAME} Artificial Jewellery`
+    : `Shop All Jewellery | ${SITE_NAME}`;
+  const description = heading
+    ? `Shop ${heading.toLowerCase()} at ${SITE_NAME}. Browse handcrafted artificial jewellery online with delivery across India.`
+    : `Shop every piece at ${SITE_NAME}: necklaces, earrings, bangles, rings and more handcrafted artificial jewellery, delivered across India.`;
+
+  const params = new URLSearchParams();
+  if (group) params.set("category", group.id);
+  if (group && child) params.set("subcategory", child.id);
+  if (homeCollection) params.set("collection", homeCollection);
+  const pageNumber = Number(page);
+  if (Number.isInteger(pageNumber) && pageNumber > 1) params.set("page", String(pageNumber));
+  const canonical = `/products${params.size ? `?${params.toString()}` : ""}`;
+
+  return {
+    title,
+    description,
+    alternates: { canonical },
+    openGraph: { title, description, url: canonical },
+    robots: search || query ? { index: false, follow: true } : undefined
+  };
 }
 
 export default async function ProductsPage({ searchParams }: ProductsPageProps) {

@@ -38,6 +38,8 @@ export type Product = {
   isNewArrival: boolean;
   /** Selectable size options, e.g. ring sizes. Empty when the piece has no sizes. */
   sizes: string[];
+  /** The shop's stock code, when it has one. */
+  sku?: string;
   /** The price before a running offer; absent when none applies. Combos and price bands go by this. */
   basePrice?: number;
   /** The running offer on this piece, set up in the admin panel. */

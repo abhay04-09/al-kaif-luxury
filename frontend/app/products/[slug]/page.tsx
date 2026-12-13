@@ -4,11 +4,17 @@ import { Navbar } from "@/components/layout/navbar";
 import { ProductColourSwitch } from "@/components/products/product-colour-switch";
 import { ProductRail } from "@/components/products/product-rail";
 import { ScrollToTopOnOpen } from "@/components/products/scroll-to-top-on-open";
+import type { Metadata } from "next";
+import { JsonLd } from "@/components/seo/json-ld";
+import type { ApiCategory } from "@/lib/api";
 import {
   getProductReviews,
+  getStoreCategories,
   getStoreProductBySlug,
   getStoreProducts
 } from "@/lib/product-service";
+import { absoluteUrl, displayName, metaDescription, SITE_NAME } from "@/lib/site";
+import type { Product } from "@/types/product";
 import { ProductReviews } from "@/components/products/product-reviews";
 import { getCurrentUser, getSessionToken } from "@/lib/session";
 
@@ -27,6 +33,113 @@ type ProductDetailPageProps = {
 // at build time — new products appear as soon as they are added in the admin panel.
 export const dynamic = "force-dynamic";
 
+/** The words a search result and a shared link show for this piece. */
+function describe(product: Product): string {
+  if (product.description.trim()) return metaDescription(product.description);
+  const kind = product.subcategory ? ` ${product.subcategory.replace(/-/g, " ")}` : "";
+  return metaDescription(`${displayName(product.name)} —${kind} by ${SITE_NAME}. Shop online with delivery across India.`);
+}
+
+export async function generateMetadata({ params }: ProductDetailPageProps): Promise<Metadata> {
+  const { slug } = await params;
+  const product = await getStoreProductBySlug(slug);
+  if (!product) return { title: `Not found | ${SITE_NAME}`, robots: { index: false } };
+
+  const name = displayName(product.name);
+  const title = `${name} | ${SITE_NAME}`;
+  const description = describe(product);
+  const images = [product.image, ...product.gallery].filter(Boolean).slice(0, 4);
+  const path = `/products/${product.slug}`;
+
+  return {
+    title,
+    description,
+    alternates: { canonical: path },
+    openGraph: {
+      title,
+      description,
+      url: path,
+      images: images.map((url) => ({ url, alt: name }))
+    },
+    twitter: { card: "summary_large_image", title, description, images }
+  };
+}
+
+/** Product and breadcrumb structured data, built only from what the shop entered. */
+function productJsonLd(
+  product: Product,
+  summary: { count: number; average: number },
+  categories: ApiCategory[]
+) {
+  const url = absoluteUrl(`/products/${product.slug}`);
+  const group = categories.find((item) => item.id === product.category);
+  const child = group?.children?.find((item) => item.id === product.subcategory);
+
+  const productData: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: displayName(product.name),
+    image: [product.image, ...product.gallery].filter(Boolean),
+    description: describe(product),
+    brand: { "@type": "Brand", name: SITE_NAME },
+    url,
+    offers: {
+      "@type": "Offer",
+      url,
+      price: product.price,
+      priceCurrency: product.currency,
+      availability: product.inStock
+        ? "https://schema.org/InStock"
+        : "https://schema.org/OutOfStock",
+      itemCondition: "https://schema.org/NewCondition",
+      seller: { "@type": "Organization", name: SITE_NAME }
+    }
+  };
+  if (product.sku) productData.sku = product.sku;
+  if (product.colourName) productData.color = product.colourName;
+  if (child?.name ?? group?.name) productData.category = child?.name ?? group?.name;
+  // Only real reviews are counted; a piece with none carries no rating at all.
+  if (summary.count > 0) {
+    productData.aggregateRating = {
+      "@type": "AggregateRating",
+      ratingValue: Number(summary.average.toFixed(1)),
+      reviewCount: summary.count,
+      bestRating: 5,
+      worstRating: 1
+    };
+  }
+
+  const crumbs = [{ name: "Home", url: absoluteUrl("/") }];
+  if (group) {
+    crumbs.push({
+      name: group.name,
+      url: absoluteUrl(`/products?category=${encodeURIComponent(group.id)}`)
+    });
+  }
+  if (group && child) {
+    crumbs.push({
+      name: child.name,
+      url: absoluteUrl(
+        `/products?category=${encodeURIComponent(group.id)}&subcategory=${encodeURIComponent(child.id)}`
+      )
+    });
+  }
+  crumbs.push({ name: displayName(product.name), url });
+
+  const breadcrumbData = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: crumbs.map((crumb, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name: crumb.name,
+      item: crumb.url
+    }))
+  };
+
+  return [productData, breadcrumbData];
+}
+
 export default async function ProductDetailPage({ params }: ProductDetailPageProps) {
   const { slug } = await params;
   const product = await getStoreProductBySlug(slug);
@@ -35,11 +148,12 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
     notFound();
   }
 
-  const [catalogue, { reviews, summary }, sessionToken, viewer] = await Promise.all([
+  const [catalogue, { reviews, summary }, sessionToken, viewer, categories] = await Promise.all([
     getStoreProducts(),
     getProductReviews(product.id),
     getSessionToken(),
-    getCurrentUser()
+    getCurrentUser(),
+    getStoreCategories()
   ]);
   // Shown to the shop's own admin account only; it opens the admin panel, which
   // asks for its own sign-in and does the editing and the checks there.
@@ -90,6 +204,7 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
 
   return (
     <>
+      <JsonLd data={productJsonLd(product, summary, categories)} />
       <ScrollToTopOnOpen />
       <Navbar />
       {product.offer ? (

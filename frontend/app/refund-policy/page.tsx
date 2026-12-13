@@ -3,6 +3,7 @@ import { Footer } from "@/components/layout/footer";
 import { RefreshCw, Video, AlertTriangle, ShieldCheck, Mail, Phone, CheckCircle2 } from "lucide-react";
 
 export const metadata = {
+  alternates: { canonical: "/refund-policy" },
   title: "Exchange, Return & Refund Policy | AL-KAIF Artificial Jewellery & Perfumes",
   description:
     "Official Exchange, Return & Refund Policy for AL-KAIF. Eligibility windows, mandatory unboxing video requirements, category conditions, and refund timelines."

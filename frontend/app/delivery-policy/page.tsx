@@ -3,6 +3,7 @@ import { Footer } from "@/components/layout/footer";
 import { Truck, Mail, Phone, Clock, MapPin, PackageCheck, AlertCircle } from "lucide-react";
 
 export const metadata = {
+  alternates: { canonical: "/delivery-policy" },
   title: "Shipping & Delivery Policy | AL-KAIF Artificial Jewellery & Perfumes",
   description:
     "Official Shipping and Delivery Policy for AL-KAIF. Details regarding order processing, transit times, liquid fragrance transport, and tracking."

@@ -6,6 +6,7 @@ import { formatPrice } from "@/lib/products";
 import { getStoreCombos, getStoreProducts } from "@/lib/product-service";
 
 export const metadata = {
+  alternates: { canonical: "/combos" },
   title: "Combo Offers | AL-KAIF",
   description: "Choose your favourite pieces and pay one special price."
 };

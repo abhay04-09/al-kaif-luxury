@@ -3,6 +3,7 @@ import { Footer } from "@/components/layout/footer";
 import { ShieldCheck, Mail, Phone } from "lucide-react";
 
 export const metadata = {
+  alternates: { canonical: "/terms" },
   title: "Terms & Conditions | AL-KAIF Artificial Jewellery & Perfumes",
   description:
     "Official Terms and Conditions for AL-KAIF. Read our rules regarding product representations, pricing, payments, intellectual property, and governing law."

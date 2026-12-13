@@ -3,6 +3,7 @@ import { Footer } from "@/components/layout/footer";
 import { Lock, Mail, Phone, ShieldCheck, Database, Cookie, Truck } from "lucide-react";
 
 export const metadata = {
+  alternates: { canonical: "/privacy-policy" },
   title: "Privacy Policy | AL-KAIF Artificial Jewellery & Perfumes",
   description:
     "Official Privacy Policy for AL-KAIF. Learn how we collect, handle, and secure your personal details and payment data."

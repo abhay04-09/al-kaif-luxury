@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 
 export const metadata = {
+  alternates: { canonical: "/faq" },
   title: "Frequently Asked Questions | AL-KAIF Artificial Jewellery & Perfumes",
   description:
     "Answers about delivery charges, cash on delivery, order tracking, cancellations, returns and refunds at AL-KAIF."

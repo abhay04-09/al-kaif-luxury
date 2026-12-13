@@ -3,6 +3,7 @@ import { LegalPage, List, Section } from "@/components/legal/legal-page";
 import { legal } from "@/lib/legal";
 
 export const metadata = {
+  alternates: { canonical: "/delivery-policy" },
   title: "Shipping & Delivery Policy | AL-KAIF",
   description:
     "How AL-KAIF dispatches, insures and delivers fine jewellery and perfumes across India."

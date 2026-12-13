@@ -7,6 +7,7 @@ import { SessionProvider } from "@/components/auth/session-provider";
 import { WhatsAppButton } from "@/components/layout/whatsapp-button";
 import { SmoothScrollProvider } from "@/components/motion/smooth-scroll-provider";
 import { ThemeProvider } from "@/components/theme/theme-provider";
+import { DEFAULT_SHARE_IMAGE, SITE_NAME, SITE_URL } from "@/lib/site";
 
 const cinzel = Cinzel({
   subsets: ["latin"],
@@ -30,10 +31,26 @@ const jakarta = Plus_Jakarta_Sans({
   display: "swap"
 });
 
+// No canonical here on purpose: a canonical set at the root is inherited by
+// every page that does not set its own, which would point them all at "/".
+// And no og:title, so a page that sets only a title is shared under that
+// title rather than the home page's.
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "AL-KAIF | Artificial Jewellery & Luxury Craftsmanship",
   description:
     "Official AL-KAIF e-commerce store. Handcrafted Kundan, Meenakari, Bangles, Earrings, and Fine Jewellery.",
+  applicationName: SITE_NAME,
+  openGraph: {
+    siteName: SITE_NAME,
+    locale: "en_IN",
+    type: "website",
+    images: [{ url: DEFAULT_SHARE_IMAGE, alt: "AL-KAIF jewellery" }]
+  },
+  twitter: {
+    card: "summary_large_image",
+    images: [DEFAULT_SHARE_IMAGE]
+  },
   icons: {
     icon: [
       { url: "/icon.png" },

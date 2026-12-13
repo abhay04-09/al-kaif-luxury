@@ -90,7 +90,8 @@ function normalize(product: ApiProduct, slug?: string): Product {
     colourGroup: product.colourGroup?.trim() || null,
     colourHex: /^#[0-9a-f]{6}$/i.test(product.colourHex ?? "") ? product.colourHex! : null,
     isNewArrival: Boolean(product.isNewArrival),
-    sizes: product.sizes ?? []
+    sizes: product.sizes ?? [],
+    sku: product.sku?.trim() || undefined
   };
 }
 

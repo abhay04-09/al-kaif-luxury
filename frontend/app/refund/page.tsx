@@ -2,6 +2,7 @@ import { LegalPage, List, Section } from "@/components/legal/legal-page";
 import { legal } from "@/lib/legal";
 
 export const metadata = {
+  alternates: { canonical: "/refund-policy" },
   title: "Refund & Cancellation Policy | AL-KAIF",
   description:
     "How to cancel an AL-KAIF order, how to return a piece, and how long a refund takes."

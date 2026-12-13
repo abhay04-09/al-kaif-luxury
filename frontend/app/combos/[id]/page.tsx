@@ -5,12 +5,37 @@ import { ComboBuilder, type ComboPiece } from "@/components/combos/combo-builder
 import { comboHeadline } from "@/lib/combos";
 import { formatPrice } from "@/lib/products";
 import { getStoreCombos, getStoreProducts } from "@/lib/product-service";
+import { displayName, metaDescription, SITE_NAME } from "@/lib/site";
+import type { Metadata } from "next";
 
 type ComboPageProps = {
   params: Promise<{ id: string }>;
 };
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({ params }: ComboPageProps): Promise<Metadata> {
+  const { id } = await params;
+  const combo = (await getStoreCombos()).find((item) => item.id === id);
+  if (!combo) return { title: `Combo not found | ${SITE_NAME}`, robots: { index: false } };
+
+  const title = `${displayName(combo.name)} | ${SITE_NAME} Combo Offer`;
+  const description = metaDescription(
+    combo.description || comboHeadline(combo, formatPrice(combo.price))
+  );
+  const path = `/combos/${encodeURIComponent(combo.id)}`;
+  return {
+    title,
+    description,
+    alternates: { canonical: path },
+    openGraph: {
+      title,
+      description,
+      url: path,
+      ...(combo.image ? { images: [{ url: combo.image, alt: combo.name }] } : {})
+    }
+  };
+}
 
 export default async function ComboPage({ params }: ComboPageProps) {
   const { id } = await params;
