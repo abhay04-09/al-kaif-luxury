@@ -8,12 +8,9 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { getCollectionProducts } from "@/lib/product-service";
 import { absoluteUrl, metaDescription, SITE_NAME } from "@/lib/site";
 
-// Built on first visit and kept, refreshed in the background every minute.
-export const revalidate = 60;
-
-export async function generateStaticParams(): Promise<{ slug: string }[]> {
-  return [];
-}
+// Rendered per visit, like /products, because ?page= is read. The collection
+// itself comes from the API through the fetch cache (a minute), so this costs
+// no extra calls to the database.
 
 type CollectionPageProps = {
   params: Promise<{ slug: string }>;
