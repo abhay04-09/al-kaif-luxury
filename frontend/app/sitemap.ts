@@ -1,5 +1,10 @@
 import type { MetadataRoute } from "next";
-import { getStoreCategories, getStoreCombos, getStoreProducts } from "@/lib/product-service";
+import {
+  getStoreCategories,
+  getStoreCollections,
+  getStoreCombos,
+  getStoreProducts
+} from "@/lib/product-service";
 import { SITE_URL } from "@/lib/site";
 
 /**
@@ -16,6 +21,7 @@ const STATIC_PAGES: { path: string; priority: number }[] = [
   { path: "/products", priority: 0.9 },
   { path: "/collections", priority: 0.8 },
   { path: "/combos", priority: 0.8 },
+  { path: "/reviews", priority: 0.6 },
   { path: "/faq", priority: 0.5 },
   { path: "/query", priority: 0.4 },
   { path: "/terms", priority: 0.2 },
@@ -25,10 +31,11 @@ const STATIC_PAGES: { path: string; priority: number }[] = [
 ];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [products, categories, combos] = await Promise.all([
+  const [products, categories, combos, collections] = await Promise.all([
     getStoreProducts(),
     getStoreCategories(),
-    getStoreCombos()
+    getStoreCombos(),
+    getStoreCollections()
   ]);
   const now = new Date();
 
@@ -45,7 +52,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   for (const group of categories) {
     if (!categoryHas(group.id)) continue;
     pages.push({
-      url: `${SITE_URL}/products?category=${encodeURIComponent(group.id)}`,
+      url: `${SITE_URL}/category/${encodeURIComponent(group.id)}`,
       lastModified: now,
       changeFrequency: "daily",
       priority: 0.8
@@ -53,9 +60,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     for (const child of group.children ?? []) {
       if (!stocked.has(`${group.id}|${child.id}`)) continue;
       pages.push({
-        // Next writes the address into the XML as given, and a bare "&" makes
-        // the whole sitemap invalid XML, so it is escaped here.
-        url: `${SITE_URL}/products?category=${encodeURIComponent(group.id)}&amp;subcategory=${encodeURIComponent(child.id)}`,
+        url: `${SITE_URL}/category/${encodeURIComponent(child.id)}`,
         lastModified: now,
         changeFrequency: "daily",
         priority: 0.7
@@ -70,6 +75,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "weekly",
       priority: 0.6,
       images: [product.image, ...product.gallery].filter(Boolean).slice(0, 5)
+    });
+  }
+
+  for (const collection of collections) {
+    pages.push({
+      url: `${SITE_URL}/collections/${encodeURIComponent(collection.id)}`,
+      lastModified: now,
+      changeFrequency: "daily",
+      priority: 0.7
     });
   }
 

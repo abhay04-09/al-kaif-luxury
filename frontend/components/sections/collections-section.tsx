@@ -12,25 +12,25 @@ const collectionsList = [
     id: "royal-heritage-rings",
     title: "ROYAL HERITAGE RINGS",
     image: "/media/hero-flower-ring.jpg",
-    link: "/products?category=jewellery&subcategory=rings"
+    link: "/category/rings"
   },
   {
     id: "classic-bangles",
     title: "CLASSIC BANGLES",
     image: "/media/classic-bangles.png",
-    link: "/products?category=jewellery&subcategory=bangles"
+    link: "/category/bangles"
   },
   {
     id: "jhumkas",
     title: "JHUMKAS",
     image: "/media/hero-jhumkas.jpg",
-    link: "/products?category=jewellery&subcategory=earrings"
+    link: "/category/earrings"
   },
   {
     id: "necklace-mangal-sutras",
     title: "NECKLACE AND MANGAL SUTRAS",
     image: "/media/necklace-mangal-sutras.jpg",
-    link: "/products?category=jewellery&subcategory=mangalsutra"
+    link: "/category/mangalsutra"
   }
 ];
 
@@ -60,7 +60,7 @@ export function CollectionsSection() {
           </div>
 
           <Link
-            href="/products?category=jewellery"
+            href="/category/jewellery"
             className="group flex items-center gap-2 text-xs uppercase tracking-luxury text-gold-light hover:text-white transition"
           >
             <span>VIEW ALL</span>

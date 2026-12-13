@@ -31,7 +31,8 @@ export async function POST(request: Request) {
         customerPhone: body.customerPhone,
         shippingAddress: body.shippingAddress,
         giftWrapped: body.giftWrapped,
-        notes: body.notes
+        notes: body.notes,
+        couponCode: body.couponCode
       })
     });
     const data = await upstream.json().catch(() => ({}));

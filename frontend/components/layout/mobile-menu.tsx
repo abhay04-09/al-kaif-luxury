@@ -91,7 +91,7 @@ export function MobileMenu({ open, onClose, isAdmin, isLoggedIn }: MobileMenuPro
           group.children.map((child) => (
             <Link
               className={rowClass}
-              href={`/products?category=${group.id}&subcategory=${child.id}`}
+              href={`/category/${child.id}`}
               key={`${group.id}/${child.id}`}
               onClick={onClose}
             >

@@ -44,6 +44,9 @@ export type Product = {
   basePrice?: number;
   /** The running offer on this piece, set up in the admin panel. */
   offer?: { type: "percent" | "bogo"; label: string };
+  /** What Google shows, when the shop wrote it. */
+  seoTitle?: string | null;
+  seoDescription?: string | null;
 };
 
 /** "Any 4 earrings for ₹899" — set up by the shop in the admin panel. */

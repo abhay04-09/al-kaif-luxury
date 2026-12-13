@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import { useSession } from "@/components/auth/session-provider";
 import { UseMyLocation } from "@/components/location/use-my-location";
-import { API_BASE } from "@/lib/api";
 import { getCartSummary, toOrderItem } from "@/lib/cart";
 import { useCatalogue } from "@/lib/use-catalogue";
 import type { CartItem } from "@/types/product";
@@ -36,6 +35,9 @@ type ShippingQuote = {
   courier: string | null;
   estimatedDelivery: string | null;
   freeAboveINR: number;
+  /** The coupon as the Worker applied it, when one was typed and it applies. */
+  coupon?: { code: string; discountINR: number } | null;
+  couponError?: string | null;
 };
 
 declare global {
@@ -83,6 +85,14 @@ export function CheckoutView() {
   const [cartReady, setCartReady] = useState(false);
   const [method, setMethod] = useState<PaymentMethod>("Razorpay");
   const [giftWrapped, setGiftWrapped] = useState(false);
+  // The code as typed, and the one the client pressed Apply on.
+  const [couponInput, setCouponInput] = useState("");
+  const [couponCode, setCouponCode] = useState("");
+  const [couponState, setCouponState] = useState<{
+    discountINR: number;
+    error: string | null;
+    checking: boolean;
+  }>({ discountINR: 0, error: null, checking: false });
   const [error, setError] = useState<string | null>(null);
   const [isPlacing, setIsPlacing] = useState(false);
   // The address in the parts a courier reads it in. One box let a client type
@@ -162,35 +172,50 @@ export function CheckoutView() {
   useEffect(() => {
     if (orderItems.length === 0) return;
     const digits = pincode.replace(/\D/g, "");
+    const hasPin = digits.length === 6;
 
     // No pin code, no quote. A flat number shown before the courier has been
-    // asked is a guess wearing the clothes of a price.
-    if (digits.length !== 6) {
+    // asked is a guess wearing the clothes of a price. A coupon is still
+    // checked, so the client hears at once whether it applies.
+    if (!hasPin) {
       setQuote(null);
       setQuoting(false);
-      return;
+      if (!couponCode) return;
     }
 
     const controller = new AbortController();
     const timer = setTimeout(async () => {
-      setQuoting(true);
+      if (hasPin) setQuoting(true);
+      if (couponCode) setCouponState((current) => ({ ...current, checking: true }));
       try {
-        const res = await fetch(`${API_BASE}/api/shipping/quote`, {
+        // Through this site's server, so the session goes with it: some
+        // coupons are limited per customer.
+        const res = await fetch("/api/checkout/quote", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           signal: controller.signal,
           body: JSON.stringify({
             items: orderItems,
-            pincode: digits,
-            paymentMethod: method
+            pincode: hasPin ? digits : undefined,
+            paymentMethod: method,
+            couponCode: couponCode || undefined
           })
         });
-        if (res.ok) setQuote((await res.json()) as ShippingQuote);
+        if (res.ok) {
+          const data = (await res.json()) as ShippingQuote;
+          if (hasPin) setQuote(data);
+          setCouponState({
+            discountINR: data.coupon?.discountINR ?? 0,
+            error: couponCode ? data.couponError ?? null : null,
+            checking: false
+          });
+        }
       } catch {
         // An unreachable quote leaves the last one standing; the order is
         // priced by the Worker regardless.
       } finally {
         setQuoting(false);
+        setCouponState((current) => ({ ...current, checking: false }));
       }
     }, 400);
 
@@ -199,11 +224,14 @@ export function CheckoutView() {
       clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [itemsKey, pincode, method]);
+  }, [itemsKey, pincode, method, couponCode]);
 
   const shipping = quote?.shippingINR ?? 0;
   const codFee = quote?.codFeeINR ?? 0;
-  const total = goods + shipping + codFee;
+  // Only a coupon the Worker accepted is taken off; the Worker prices the
+  // order again when it is placed, with the same code.
+  const couponDiscount = couponCode && !couponState.error ? couponState.discountINR : 0;
+  const total = goods - couponDiscount + shipping + codFee;
 
   async function placeOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -248,7 +276,8 @@ export function CheckoutView() {
         ...(geo ? { geo } : {})
       },
       notes: String(form.get("notes") ?? "").trim() || undefined,
-      giftWrapped
+      giftWrapped,
+      couponCode: couponCode && !couponState.error ? couponCode : undefined
     };
 
     const orderItems = payableLines.map(toOrderItem);
@@ -743,6 +772,64 @@ export function CheckoutView() {
             ))}
           </ul>
 
+          <div className="border-t border-graphite px-6 py-5">
+            <label className="text-[0.62rem] uppercase tracking-luxury text-gold-light" htmlFor="coupon">
+              Coupon code
+            </label>
+            <div className="mt-2 flex gap-2">
+              <input
+                autoComplete="off"
+                className="min-w-0 flex-1 border border-graphite bg-transparent px-3 py-2 text-sm uppercase text-porcelain outline-none transition focus:border-gold"
+                id="coupon"
+                onChange={(event) => setCouponInput(event.target.value.toUpperCase().replace(/\s+/g, ""))}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    setCouponCode(couponInput.trim());
+                  }
+                }}
+                placeholder="Enter code"
+                value={couponInput}
+              />
+              {couponCode ? (
+                <button
+                  className="border border-graphite px-4 text-xs uppercase tracking-luxury text-mist hover:text-porcelain"
+                  onClick={() => {
+                    setCouponCode("");
+                    setCouponInput("");
+                    setCouponState({ discountINR: 0, error: null, checking: false });
+                  }}
+                  type="button"
+                >
+                  Remove
+                </button>
+              ) : (
+                <button
+                  className="border border-gold px-4 text-xs uppercase tracking-luxury text-gold-light hover:bg-gold hover:text-black disabled:opacity-40"
+                  disabled={!couponInput.trim()}
+                  onClick={() => setCouponCode(couponInput.trim())}
+                  type="button"
+                >
+                  Apply
+                </button>
+              )}
+            </div>
+            {couponCode ? (
+              <p
+                className={`mt-2 text-xs ${couponState.error ? "text-red-300" : "text-gold-light"}`}
+                role="status"
+              >
+                {couponState.checking
+                  ? "Checking…"
+                  : couponState.error
+                    ? couponState.error
+                    : couponDiscount > 0
+                      ? `${couponCode} applied — you save ${inr(couponDiscount)}`
+                      : null}
+              </p>
+            ) : null}
+          </div>
+
           <dl className="space-y-3 border-t border-graphite px-6 py-5 text-sm">
             {summary.comboSavings > 0 ? (
               <>
@@ -783,6 +870,12 @@ export function CheckoutView() {
                       : inr(shipping)}
               </dd>
             </div>
+            {couponDiscount > 0 ? (
+              <div className="flex justify-between text-gold-light">
+                <dt>Coupon {couponCode}</dt>
+                <dd>− {inr(couponDiscount)}</dd>
+              </div>
+            ) : null}
             {codFee > 0 ? (
               <div className="flex justify-between text-porcelain/70">
                 <dt>Cash on delivery charge</dt>
@@ -799,7 +892,7 @@ export function CheckoutView() {
                 Total
               </dt>
               <dd className="font-serif text-3xl text-porcelain">
-                {quote ? inr(total) : inr(goods)}
+                {quote ? inr(total) : inr(goods - couponDiscount)}
                 {!quote ? (
                   <span className="ml-2 align-middle text-xs text-mist">
                     + delivery

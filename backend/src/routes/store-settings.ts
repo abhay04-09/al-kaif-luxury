@@ -1,12 +1,12 @@
 import { Hono } from 'hono';
-import { requireAdmin } from '../lib/auth';
+import { currentUser, optionalAuth, requireAdmin } from '../lib/auth';
 import { getShippingSettings, saveShippingSettings, getPriceTierSettings, savePriceTierSettings } from '../lib/settings';
 import { quoteShipping } from '../lib/shipping';
 import { getOffers, saveOffers } from '../lib/offers';
 import { withinRate, TOO_MANY, CartError } from '../lib/http';
 import type { AppEnv } from '../lib/http';
 import { priceItems } from '../lib/pricing';
-import type { IncomingItem } from '../lib/pricing';
+import type { AppliedCoupon, IncomingItem } from '../lib/pricing';
 
 const app = new Hono<AppEnv>();
 
@@ -16,7 +16,7 @@ const app = new Hono<AppEnv>();
  * Public, because the checkout has to show a total before a client signs in.
  * It reveals only a price, and prices are on the shelf already.
  */
-app.post('/api/shipping/quote', async c => {
+app.post('/api/shipping/quote', optionalAuth, async c => {
   // Each of these asks eighteen couriers for a price; a loop would burn the
   // maison's Shipmozo quota for nothing.
   if (!(await withinRate(c, 'quote', 60))) {
@@ -27,6 +27,7 @@ app.post('/api/shipping/quote', async c => {
     pincode?: string;
     paymentMethod?: string;
     goodsINR?: number;
+    couponCode?: string;
   }>().catch(() => ({} as any));
 
   const cod = body.paymentMethod === 'COD';
@@ -36,9 +37,26 @@ app.post('/api/shipping/quote', async c => {
   // cannot be reached by a browser claiming a larger basket than it has.
   let goodsINR = 0;
   let pieces = 1;
+  // A coupon typed at checkout is checked here too, so the total shown is the
+  // one that will be charged. One that does not apply is reported, not fatal.
+  let coupon: AppliedCoupon | null = null;
+  let couponError: string | null = null;
   if (Array.isArray(body.items) && body.items.length > 0) {
     try {
-      const priced = await priceItems(c.env, body.items);
+      let priced;
+      if (body.couponCode) {
+        try {
+          priced = await priceItems(c.env, body.items, {
+            couponCode: body.couponCode,
+            userId: currentUser(c)?.sub ?? null,
+          });
+          coupon = priced.coupon;
+        } catch (err) {
+          if (!(err instanceof CartError)) throw err;
+          couponError = err.message;
+        }
+      }
+      priced ??= await priceItems(c.env, body.items);
       goodsINR = priced.totalINR;
       pieces = priced.lines.reduce((n, l) => n + l.quantity, 0);
     } catch {
@@ -62,6 +80,9 @@ app.post('/api/shipping/quote', async c => {
     courier: quote.courier ?? null,
     estimatedDelivery: quote.estimatedDelivery ?? null,
     freeAboveINR: settings.freeAboveINR,
+    goodsINR,
+    coupon,
+    couponError,
   });
 });
 
