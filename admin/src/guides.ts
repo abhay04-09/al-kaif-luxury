@@ -71,6 +71,8 @@ export const GUIDES = {
           'Sort — newest, oldest, A to Z, or by price.',
           'Per page and page numbers — at the bottom of the list.',
           'Export — downloads the products you are looking at (after filters) as a spreadsheet file.',
+          'Import Excel — add many products at once from a spreadsheet (see below).',
+          '"No photo — hidden from the website" — the piece is saved but customers cannot see it until it has a photo.',
         ],
       },
       {
@@ -95,7 +97,20 @@ export const GUIDES = {
           'Choose Category and Sub-category. The sub-category decides where it appears on the website, so do not leave it empty.',
           'Add the main photo and any gallery photos.',
           'Fill Description, Stock Quantity and Net Quantity.',
+          'Tick the Collections it belongs in (any number).',
+          'Open the SEO section for the Google title, description and the web address. The web address is made from the name if left empty; changing it later keeps the old link working.',
           'Press Save Product.',
+        ],
+      },
+      {
+        title: 'Add many products from Excel',
+        steps: true,
+        items: [
+          'Press Import Excel, then Download template.',
+          'Fill the Products sheet, one product per row. The Help sheet lists every column and the categories and collections you can use.',
+          'Press Upload filled sheet. Every row is checked; problems are listed with their row number and nothing is saved.',
+          'Fix the sheet and upload again until it says all rows are right, then press Import.',
+          'Add photos to the new pieces afterwards. Until then they stay hidden from the website.',
         ],
       },
       {
@@ -191,7 +206,42 @@ export const GUIDES = {
       'Products are not deleted, but they stop showing under the removed category until you move them to another one.',
       'Ask the owner before deleting. Website menus, offers and combos may depend on a category.',
     ],
+  },  collections: {
+    title: 'Collections',
+    about: 'Groups of products shown together on the website, at alkaif.in/collections/<name>. A product can be in many collections and still has one stock.',
+    sections: [
+      {
+        title: 'Make a collection',
+        steps: true,
+        items: [
+          'Press New collection. Type a name; the web address is made from it.',
+          'Add a description and the SEO title and description (what Google shows).',
+          'Press Create collection.',
+        ],
+      },
+      {
+        title: 'Products in a collection',
+        items: [
+          'Search — type a product name or SKU and press it to add it.',
+          'New product here — opens the product form with this collection already ticked.',
+          'Arrows — move a product up or down. The website shows them in this order.',
+          'Cross — take a product out of the collection (it stays in the shop).',
+          'Save products — saves the list. Sort A–Z and save — puts them in name order.',
+        ],
+      },
+      {
+        title: 'Other buttons',
+        items: [
+          'View — open the collection on the website.',
+          'Hide / Show — take the collection off the website without deleting it.',
+          'Delete — remove the collection. Its products stay in the shop.',
+          'You can also tick collections inside each product form, on the Products page.',
+        ],
+      },
+    ],
+    careful: ['Products without a photo are hidden from the website, also inside collections.'],
   },
+
 
   pricing: {
     title: 'Bulk Pricing',
@@ -314,25 +364,40 @@ export const GUIDES = {
 
   orders: {
     title: 'Orders',
-    about: 'Every order: what was bought, where it goes, payment, shipping and refunds.',
+    about: 'Every order — website, Amazon, Flipkart and Meesho: what was bought, where it goes, payment, shipping and refunds.',
     sections: [
       {
         title: 'Finding orders',
         items: [
           'Active / Cancelled / All — which list you are working on.',
-          'Search — order number, customer name, phone or email.',
+          'Search — order number, marketplace order ID, customer name, phone or email.',
           'All statuses — show only one status.',
+          'All channels — show only website, Amazon, Flipkart or Meesho orders.',
           'Export orders — one row per order for the list you see.',
           'Export pieces sold — one row per product for the list you see.',
+        ],
+      },
+      {
+        title: 'Statuses',
+        items: [
+          'Unfulfilled — new, not packed yet.',
+          'Fulfilled — packed and the label is ready.',
+          'Pickup Pending — booked with the courier, waiting for pickup.',
+          'In Transit — with the courier.',
+          'Delivered — reached the customer.',
+          'Cancelled — stock goes back on the shelf at once.',
+          'RTO — the parcel is coming back. Stock goes back only when you press Mark received.',
         ],
       },
       {
         title: 'On each order',
         items: [
           'Payment line — Paid or not, and the method. Check this before sending a parcel.',
+          'Amazon / Flipkart / Meesho badge — a marketplace order, with its order ID.',
+          'Coupon badge — the customer used this coupon.',
           'Items — product, size, quantity and amount.',
           'Address — "Pinned location" opens a map if the customer shared their location.',
-          'Update — change status: Placed, Accepted, In Process, Shipped, Out for Delivery, Delivered, Cancelled. It saves as soon as you pick it.',
+          'Update — change the status. It saves as soon as you pick it.',
         ],
       },
       {
@@ -340,10 +405,18 @@ export const GUIDES = {
         steps: true,
         items: [
           'Check payment, items, size and address.',
-          'Set the status to Accepted, then In Process while packing.',
-          'Press Ship with Shipmozo. Or, if you booked the courier yourself, paste the AWB number and courier name and press Save (this marks it Shipped).',
+          'Pack it, then set the status to Fulfilled.',
+          'Press Ship with Shipmozo. Or, if you booked the courier yourself, paste the AWB number and courier name and press Save. Either way it becomes Pickup Pending.',
           'If a Pickup button appears, press it to ask the courier to collect.',
-          'Later press Track to see where the parcel is. It can move the status to Out for Delivery or Delivered by itself. Press the AWB number to copy it.',
+          'Later press Track to see where the parcel is. It can move the status to In Transit, Delivered or RTO by itself. Press the AWB number to copy it.',
+        ],
+      },
+      {
+        title: 'RTO (parcel returned)',
+        steps: true,
+        items: [
+          'The status becomes RTO (by tracking, or set it yourself).',
+          'When the parcel is back in the shop and checked, press Mark received. Its pieces go back into stock, once.',
         ],
       },
       {
@@ -360,10 +433,69 @@ export const GUIDES = {
     ],
     careful: [
       'Cancel only when sure. Do not change a cancelled order back to another status: its stock was already returned, and cancelling again would add the stock a second time.',
+      'Press Mark received only when the RTO parcel is really back in the shop.',
       'Mark a refund as sent only after the money has really been sent.',
       'Customer names, phones and addresses are private. Do not share exported files.',
     ],
   },
+  marketplace: {
+    title: 'Marketplace Orders',
+    about: 'Enter orders sold on Amazon, Flipkart and Meesho so the stock stays right for the website too.',
+    sections: [
+      {
+        title: 'Enter an order',
+        steps: true,
+        items: [
+          'Choose the platform and type its order ID exactly as the platform shows it.',
+          'Pick the order date, the customer name and number (optional), and the amount the customer paid.',
+          'Type each SKU and quantity. The product name and stock appear beside it when the SKU is right.',
+          'Press Save order. The stock goes down at once and the order appears on the Orders page.',
+        ],
+      },
+      {
+        title: 'After that',
+        items: [
+          'Change its status, cancel it, or mark an RTO received on the Orders page (filter All channels → Amazon, etc.).',
+          'Cancelling puts the stock back. An RTO puts it back only when you press Mark received.',
+        ],
+      },
+    ],
+    careful: [
+      'The same platform order ID cannot be entered twice — the panel refuses it.',
+      'A wrong SKU is refused. Check the SKU on the product if unsure.',
+    ],
+  },
+  coupons: {
+    title: 'Coupons',
+    about: 'Codes customers type in the bag for a discount. The discount is always worked out on the server, so it cannot be faked.',
+    sections: [
+      {
+        title: 'Make a coupon',
+        steps: true,
+        items: [
+          'Press New coupon. Type a code (letters and numbers, e.g. WELCOME10).',
+          'Choose % off or ₹ off and the amount. For % off you can set the most it can take off.',
+          'Optional: minimum bag value, start and expiry date, total uses, uses per customer.',
+          'Tick whether it also works on pieces already on offer, and on combo offers. If not ticked, those pieces keep their price and the coupon applies to the rest.',
+          'Save.',
+        ],
+      },
+      {
+        title: 'On the list',
+        items: [
+          'Status — Live, Scheduled, Expired, Used up or Off.',
+          'Used — how many orders used it, out of the total allowed.',
+          'Switch — turn the coupon on or off at once.',
+          'Pencil — edit. Bin — delete (only if never used).',
+        ],
+      },
+    ],
+    careful: [
+      'A per-customer limit means only signed-in customers can use the coupon.',
+      'A coupon that has been used cannot be deleted. Switch it off instead.',
+    ],
+  },
+
 
   customers: {
     title: 'Customers',
@@ -393,36 +525,40 @@ export const GUIDES = {
 
   reviews: {
     title: 'Reviews',
-    about: 'What customers wrote about products. A review appears on the website as soon as it is written.',
+    about: 'The shop reviews page (alkaif.in/reviews). Signed-in customers write a review with up to 4 photos. It is seen only by them and here until you approve it.',
     sections: [
       {
-        title: 'Finding reviews',
+        title: 'Lists',
         items: [
-          'Search — by product, customer name or words in the review.',
-          'All / Shown / Hidden — filter the list.',
-          'Verified buyer — this person bought the piece.',
+          'Pending — waiting for you. Not on the website yet.',
+          'Approved — live on the website.',
+          'Rejected — not shown. You can still approve it later.',
+          'Search — by customer name or words in the review.',
+          'Press a photo to see it full size.',
         ],
       },
       {
         title: 'Buttons',
         items: [
-          'Pin — show this review first on that product page. Press again to unpin.',
-          'Eye — hide from the website but keep it here, or show it again.',
-          'Bin — delete for good.',
+          'Tick — approve: show it on the website.',
+          'Ban — reject, or take an approved review off the website.',
+          'Pin — show an approved review first. Press again to unpin.',
+          'Bin — delete the review and its photos for good.',
         ],
       },
       {
         title: 'Daily check',
         steps: true,
         items: [
-          'Read the new reviews.',
-          'Hide anything rude, spam or containing private details.',
+          'Open Pending.',
+          'Approve genuine reviews. Reject anything rude, spam, or with private details (phone numbers, addresses) in the text or photos.',
           'Tell the owner about complaints.',
         ],
       },
     ],
-    careful: ['Delete cannot be undone. Hide is usually the better choice.'],
+    careful: ['Delete cannot be undone and removes the photos too. Reject is usually the better choice.'],
   },
+
 
   subscribers: {
     title: 'Subscribers',

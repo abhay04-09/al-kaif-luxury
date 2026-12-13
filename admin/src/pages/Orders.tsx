@@ -1,23 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Ban, Crosshair, IndianRupee, MapPin, Search, ShoppingBag, X } from 'lucide-react';
+import { Ban, Crosshair, IndianRupee, MapPin, PackageCheck, Search, ShoppingBag, X } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { apiJson } from '../api';
 import { ExportButton } from '../components/ExportButton';
 import { itemColumns, itemRows, orderColumns } from '../exports';
 import { ShippingPanel } from '../components/ShippingPanel';
 import { Order } from '../types';
+import { CHANNEL_BADGES, CHANNEL_LABELS, ORDER_STATUSES, STATUS_BADGES, STATUS_HELP } from '../statuses';
 
-const STATUSES = ['Placed', 'Accepted', 'In Process', 'Shipped', 'Out for Delivery', 'Delivered', 'Cancelled'];
-
-const STATUS_BADGES: Record<string, string> = {
-  'Placed': 'bg-amber-500/10 text-amber-700 border-amber-500/20',
-  'Accepted': 'bg-blue-500/10 text-blue-700 border-blue-500/20',
-  'In Process': 'bg-purple-500/10 text-purple-700 border-purple-500/20',
-  'Shipped': 'bg-cyan-500/10 text-cyan-700 border-cyan-500/20',
-  'Out for Delivery': 'bg-indigo-500/10 text-indigo-700 border-indigo-500/20',
-  'Delivered': 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20',
-  'Cancelled': 'bg-red-500/10 text-red-700 border-red-500/20',
-};
+const STATUSES: string[] = [...ORDER_STATUSES];
 
 /** The address as a courier would need to read it, whatever shape it is in. */
 function fullAddress(value: Order['shippingAddress']): string {
@@ -51,6 +42,7 @@ export const OrdersPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [channelFilter, setChannelFilter] = useState<string>('all');
   // Cancelled orders are a different job from live ones — they are chased for
   // refunds, not packed — so they get their own list rather than sitting in the
   // middle of the queue where they are scrolled past.
@@ -82,6 +74,7 @@ export const OrdersPage: React.FC = () => {
     if (view === 'active') list = list.filter(o => o.orderStatus !== 'Cancelled');
     if (view === 'cancelled') list = cancelled;
     if (statusFilter !== 'all') list = list.filter(o => o.orderStatus === statusFilter);
+    if (channelFilter !== 'all') list = list.filter(o => (o.channel ?? 'website') === channelFilter);
     if (search.trim()) {
       const q = search.toLowerCase();
       list = list.filter(
@@ -89,11 +82,12 @@ export const OrdersPage: React.FC = () => {
           o.orderNumber.toLowerCase().includes(q) ||
           o.customerName.toLowerCase().includes(q) ||
           o.customerPhone.toLowerCase().includes(q) ||
-          o.customerEmail.toLowerCase().includes(q)
+          o.customerEmail.toLowerCase().includes(q) ||
+          (o.externalOrderId ?? '').toLowerCase().includes(q)
       );
     }
     return list;
-  }, [orders, cancelled, search, statusFilter, view]);
+  }, [orders, cancelled, search, statusFilter, channelFilter, view]);
 
   const updateStatus = async (orderId: string, status: string) => {
     const prev = orders;
@@ -104,6 +98,17 @@ export const OrdersPage: React.FC = () => {
     } catch (err: any) {
       setOrders(prev);
       toast.error(err?.message || 'Could not update status');
+    }
+  };
+
+  /** An RTO parcel is back on the shelf: its stock is counted again, once. */
+  const rtoReceived = async (orderId: string) => {
+    try {
+      const updated = await apiJson<Order>(`/api/orders/${orderId}/rto-received`, { method: 'PUT' });
+      setOrders(os => os.map(o => (o.id === orderId ? { ...o, ...updated } : o)));
+      toast.success('Marked received — stock added back');
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not mark it received');
     }
   };
 
@@ -218,6 +223,14 @@ export const OrdersPage: React.FC = () => {
           {(view === 'cancelled' ? [] : view === 'active' ? STATUSES.filter(x => x !== 'Cancelled') : STATUSES)
             .map(s => <option key={s} value={s}>{s}</option>)}
         </select>
+        <select
+          value={channelFilter}
+          onChange={e => setChannelFilter(e.target.value)}
+          className="bg-[#FFFFFF] border border-[#EAE5D9] text-xs text-[#996515] p-2.5 rounded-xs focus:outline-none"
+        >
+          <option value="all">All channels</option>
+          {Object.entries(CHANNEL_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
       </div>
 
       {/* Orders list */}
@@ -265,9 +278,22 @@ export const OrdersPage: React.FC = () => {
                       Oversold
                     </span>
                   )}
-                  <span className={`px-2 py-0.5 text-[10px] rounded-full border ${STATUS_BADGES[o.orderStatus] ?? STATUS_BADGES['Placed']}`}>
+                  <span
+                    title={STATUS_HELP[o.orderStatus]}
+                    className={`px-2 py-0.5 text-[10px] rounded-full border ${STATUS_BADGES[o.orderStatus] ?? STATUS_BADGES['Unfulfilled']}`}
+                  >
                     {o.orderStatus}
                   </span>
+                  {o.channel && o.channel !== 'website' && (
+                    <span className={`px-2 py-0.5 text-[10px] rounded-xs border ${CHANNEL_BADGES[o.channel]}`}>
+                      {CHANNEL_LABELS[o.channel]} · {o.externalOrderId}
+                    </span>
+                  )}
+                  {o.couponCode && (
+                    <span className="px-2 py-0.5 text-[10px] rounded-xs border border-emerald-500/30 bg-emerald-50 text-emerald-800">
+                      Coupon {o.couponCode}
+                    </span>
+                  )}
                 </div>
                 <span className="text-[10px] text-[#6B7280] block mt-1">
                   {o.customerName} • {o.customerPhone} • {new Date(o.createdAt).toLocaleString('en-IN')}
@@ -283,8 +309,24 @@ export const OrdersPage: React.FC = () => {
                   onChange={e => updateStatus(o.id, e.target.value)}
                   className="bg-[#FBF9F5] border border-[#B8860B] text-xs text-[#B8860B] p-1.5 rounded-xs"
                 >
-                  {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+                  {STATUSES.map(s => <option key={s} value={s} title={STATUS_HELP[s]}>{s}</option>)}
                 </select>
+                {o.orderStatus === 'RTO' && (
+                  o.rtoReceivedAt ? (
+                    <span className="text-[10px] text-emerald-700" title={new Date(o.rtoReceivedAt).toLocaleString('en-IN')}>
+                      Received back
+                    </span>
+                  ) : (
+                    <button
+                      onClick={() => rtoReceived(o.id)}
+                      title="The parcel is back in the shop. Adds its pieces back to stock."
+                      className="inline-flex items-center gap-1.5 border border-orange-500/40 bg-orange-50 text-orange-800 px-2.5 py-1 text-[10px] uppercase tracking-wider rounded-xs hover:border-orange-500"
+                    >
+                      <PackageCheck className="w-3 h-3" />
+                      Mark received
+                    </button>
+                  )
+                )}
               </div>
             </div>
 
@@ -401,6 +443,10 @@ export const OrdersPage: React.FC = () => {
                   </p>
                 )}
               </div>
+            ) : o.channel && o.channel !== 'website' ? (
+              <p className="border-t border-[#EAE5D9] pt-3 text-[10px] text-[#6B7280]">
+                Shipped by {CHANNEL_LABELS[o.channel]}. Update the status here as it moves so the stock stays right.
+              </p>
             ) : (
               <ShippingPanel
                 order={o}

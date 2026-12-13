@@ -2,8 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Plus, Search, Edit2, Trash2, X, Upload, Package, Star,
   MoreHorizontal, Copy, SlidersHorizontal, ChevronLeft, ChevronRight,
-  Globe, ChevronDown, Archive, ArchiveRestore,
+  Globe, ChevronDown, Archive, ArchiveRestore, ImageOff,
 } from 'lucide-react';
+// Loaded only when opened: the Excel reader and writer are large.
+const ImportProducts = React.lazy(() =>
+  import('../components/ImportProducts').then(m => ({ default: m.ImportProducts }))
+);
 import { toast } from 'react-hot-toast';
 import { apiFetch, apiJson } from '../api';
 import { makeVariants } from '../lib/make-variants';
@@ -201,7 +205,15 @@ export const ProductsPage: React.FC<{
   /** A product to open for editing as soon as the list has loaded. */
   openId?: string | null;
   onOpened?: () => void;
-}> = ({ archived = false, openId = null, onOpened }) => {
+  /** Open a new product already placed in this collection. */
+  newInCollection?: string | null;
+}> = ({ archived = false, openId = null, onOpened, newInCollection = null }) => {
+  const [collections, setCollections] = useState<{ id: string; name: string }[]>([]);
+  const [importOpen, setImportOpen] = useState(false);
+  useEffect(() => {
+    if (archived) return;
+    apiJson<{ id: string; name: string }[]>('/api/admin/collections').then(setCollections).catch(() => {});
+  }, [archived]);
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
@@ -273,7 +285,8 @@ export const ProductsPage: React.FC<{
 
   const refresh = async () => {
     try {
-      setProducts(await apiJson<Product[]>(`/api/products${archived ? '?archived=true' : ''}`));
+      // The panel's own list includes pieces still waiting for a photo.
+      setProducts(await apiJson<Product[]>(archived ? '/api/products?archived=true' : '/api/admin/products'));
     } catch (err: any) {
       toast.error(err?.message || 'Could not load products');
     } finally {
@@ -351,9 +364,20 @@ export const ProductsPage: React.FC<{
   const openAdd = () => {
     setEditing(null);
     setColourRows([]);
-    setForm({ ...EMPTY_FORM, category: categories[0]?.id ?? 'jewellery' });
+    setForm({ ...EMPTY_FORM, category: categories[0]?.id ?? 'jewellery', collectionIds: [] });
     setIsModalOpen(true);
   };
+
+  // "New product in this collection" on the Collections page lands here.
+  useEffect(() => {
+    if (!newInCollection || loading) return;
+    setEditing(null);
+    setColourRows([]);
+    setForm({ ...EMPTY_FORM, category: categories[0]?.id ?? 'jewellery', collectionIds: [newInCollection] });
+    setIsModalOpen(true);
+    onOpened?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newInCollection, loading]);
 
   const openEdit = (p: Product) => {
     setEditing(p);
@@ -714,6 +738,15 @@ export const ProductsPage: React.FC<{
         />
         {!archived && (
           <button
+            onClick={() => setImportOpen(true)}
+            className="px-4 py-2.5 border border-[#B8860B] text-[#996515] text-xs font-semibold uppercase tracking-wider rounded-xs hover:bg-[#FBF5E6] flex items-center gap-2"
+          >
+            <Upload className="w-4 h-4" />
+            Import Excel
+          </button>
+        )}
+        {!archived && (
+          <button
             onClick={openAdd}
             className="px-4 py-2.5 bg-[#B8860B] text-black text-xs font-semibold uppercase tracking-wider rounded-xs hover:bg-[#D19A1C] flex items-center gap-2"
           >
@@ -874,9 +907,20 @@ export const ProductsPage: React.FC<{
               <tr key={p.id} className="hover:bg-[#FFFFFF]/60 group">
                 <td className="p-4">
                   <div className="flex items-center gap-3">
-                    <img src={p.image} alt={p.name} className="w-11 h-11 object-cover rounded-xs border border-[#EAE5D9]" />
+                    {p.image ? (
+                      <img src={p.image} alt={p.name} className="w-11 h-11 object-cover rounded-xs border border-[#EAE5D9]" />
+                    ) : (
+                      <span className="w-11 h-11 shrink-0 rounded-xs border border-dashed border-[#D8D2C4] flex items-center justify-center">
+                        <ImageOff className="w-4 h-4 text-[#9CA3AF]" />
+                      </span>
+                    )}
                     <div className="min-w-0">
                       <span className="font-serif text-[#18181B] block">{p.name}</span>
+                      {!p.image && !archived && (
+                        <span className="inline-block mt-0.5 px-1.5 py-0.5 text-[9px] uppercase tracking-wider rounded-xs bg-amber-50 text-amber-800 border border-amber-500/30">
+                          No photo — hidden from the website
+                        </span>
+                      )}
                       <span className="text-[10px] text-[#6B7280]">{p.subtitle}</span>
                       {(p.sizes ?? []).length > 0 && (
                         <span className="flex flex-wrap gap-1 mt-1.5">
@@ -1106,6 +1150,38 @@ export const ProductsPage: React.FC<{
                   </select>
                 </div>
               </div>
+
+              {/* Where the piece is shown. It is still one product with one
+                  stock count, whatever number of collections it is in. */}
+              {collections.length > 0 && (
+                <div>
+                  <label className="text-[#996515] block mb-1">COLLECTIONS</label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {collections.map(k => {
+                      const on = (form.collectionIds ?? []).includes(k.id);
+                      return (
+                        <button
+                          type="button"
+                          key={k.id}
+                          onClick={() =>
+                            setForm(f => ({
+                              ...f,
+                              collectionIds: on
+                                ? (f.collectionIds ?? []).filter(id => id !== k.id)
+                                : [...(f.collectionIds ?? []), k.id],
+                            }))
+                          }
+                          className={`px-2.5 py-1 text-[11px] rounded-xs border transition-colors duration-150 ${
+                            on ? 'bg-[#B8860B] border-[#B8860B] text-black' : 'bg-[#FBF9F5] border-[#EAE5D9] text-[#4B5563] hover:border-[#B8860B]'
+                          }`}
+                        >
+                          {k.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Two prices: what the client pays, and what it is struck through
                   from. The second is optional — a piece with no MRP is simply
@@ -1506,6 +1582,23 @@ export const ProductsPage: React.FC<{
                         className="w-full bg-[#FBF9F5] border border-[#EAE5D9] p-2.5 rounded-xs focus:border-[#B8860B] focus:outline-none"
                       />
                     </div>
+
+                    <div>
+                      <label className="text-[#996515] block mb-1">WEB ADDRESS</label>
+                      <div className="flex items-center gap-1">
+                        <span className="text-[11px] text-[#6B7280] shrink-0">alkaif.in/products/</span>
+                        <input
+                          type="text"
+                          value={form.slug ?? ''}
+                          onChange={e => setForm({ ...form, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-') })}
+                          placeholder={editing ? '' : 'made from the name if left empty'}
+                          className="w-full bg-[#FBF9F5] border border-[#EAE5D9] p-2.5 rounded-xs focus:border-[#B8860B] focus:outline-none"
+                        />
+                      </div>
+                      <p className="text-[10px] text-[#6B7280] mt-1">
+                        Changing it keeps the old address working: it sends visitors and Google to the new one.
+                      </p>
+                    </div>
                   </div>
                 )}
               </div>
@@ -1587,6 +1680,14 @@ export const ProductsPage: React.FC<{
             </form>
           </div>
         </div>
+      )}
+      {importOpen && (
+        <React.Suspense fallback={null}>
+          <ImportProducts
+            onClose={() => setImportOpen(false)}
+            onImported={() => { setImportOpen(false); refresh(); }}
+          />
+        </React.Suspense>
       )}
     </div>
   );

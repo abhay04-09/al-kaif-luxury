@@ -2,14 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { DollarSign, ShoppingBag, Package, Mail, Plus, ArrowRight, FolderTree, Star } from 'lucide-react';
 import { apiJson } from '../api';
 import { Order, Product } from '../types';
+import { STATUS_BADGES } from '../statuses';
 
 const ORDER_BADGES: Record<string, string> = {
-  'Placed': 'bg-amber-500/10 text-amber-700 border-amber-500/20',
-  'Accepted': 'bg-blue-500/10 text-blue-700 border-blue-500/20',
-  'In Process': 'bg-purple-500/10 text-purple-700 border-purple-500/20',
-  'Shipped': 'bg-cyan-500/10 text-cyan-700 border-cyan-500/20',
-  'Out for Delivery': 'bg-indigo-500/10 text-indigo-700 border-indigo-500/20',
-  'Delivered': 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20',
+  ...STATUS_BADGES,
   'Cancelled': 'bg-red-500/10 text-red-700 border-red-500/20',
 };
 
@@ -66,7 +62,7 @@ export const DashboardPage: React.FC<{ onNavigate?: (tab: string) => void }> = (
   useEffect(() => {
     Promise.allSettled([
       apiJson<Order[]>('/api/orders').then(setOrders),
-      apiJson<Product[]>('/api/products').then(setProducts),
+      apiJson<Product[]>('/api/admin/products').then(setProducts),
       apiJson<any[]>('/api/newsletter').then(s => setSubscriberCount(s.length)),
     ]).finally(() => setLoading(false));
   }, []);
@@ -74,7 +70,7 @@ export const DashboardPage: React.FC<{ onNavigate?: (tab: string) => void }> = (
   const paidRevenue = orders
     .filter(o => o.paymentStatus === 'Paid')
     .reduce((acc, o) => acc + o.totalINR, 0);
-  const pendingOrders = orders.filter(o => o.orderStatus === 'Placed').length;
+  const pendingOrders = orders.filter(o => o.orderStatus === 'Unfulfilled').length;
   const featuredCount = products.filter(p => p.featured).length;
   const outOfStock = products.filter(p => !p.inStock).length;
 
@@ -163,7 +159,7 @@ export const DashboardPage: React.FC<{ onNavigate?: (tab: string) => void }> = (
                   </span>
                 </div>
                 <div className="flex items-center gap-3 shrink-0">
-                  <span className={`px-2 py-0.5 text-[10px] rounded-full border ${ORDER_BADGES[o.orderStatus] ?? ORDER_BADGES['Placed']}`}>
+                  <span className={`px-2 py-0.5 text-[10px] rounded-full border ${ORDER_BADGES[o.orderStatus] ?? ORDER_BADGES['Unfulfilled']}`}>
                     {o.orderStatus}
                   </span>
                   <span className="font-mono text-[#18181B]">₹{o.totalINR.toLocaleString('en-IN')}</span>

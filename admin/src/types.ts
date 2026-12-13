@@ -7,6 +7,58 @@ export interface Category {
   parentId?: string | null;
   sort?: number;
   children?: Category[];
+  description?: string | null;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+}
+
+export interface Collection {
+  id: string;
+  name: string;
+  description: string | null;
+  image: string | null;
+  seoTitle: string | null;
+  seoDescription: string | null;
+  comboId: string | null;
+  active: boolean;
+  sort: number;
+  productIds: string[];
+}
+
+export const ORDER_STATUSES = [
+  'Unfulfilled', 'Fulfilled', 'Pickup Pending', 'In Transit', 'Delivered', 'Cancelled', 'RTO',
+] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+export type Channel = 'website' | 'amazon' | 'flipkart' | 'meesho';
+
+export interface Coupon {
+  id: string;
+  code: string;
+  kind: 'percent' | 'flat';
+  value: number;
+  maxDiscountINR: number | null;
+  minCartINR: number;
+  startsAt: string | null;
+  expiresAt: string | null;
+  totalLimit: number | null;
+  perCustomerLimit: number | null;
+  usedCount: number;
+  combineOffers: boolean;
+  combineCombos: boolean;
+  active: boolean;
+}
+
+export interface StoreReview {
+  id: string;
+  authorName: string;
+  rating: number;
+  title: string | null;
+  body: string;
+  photos: { url: string }[];
+  status: 'pending' | 'approved' | 'rejected';
+  pinned: boolean;
+  createdAt: string;
+  userId?: string;
 }
 
 export interface Product {
@@ -70,6 +122,9 @@ export interface Product {
   seoTitle?: string | null;
   seoDescription?: string | null;
   seoKeywords?: string | null;
+  /** The web address: alkaif.in/products/<slug>. */
+  slug?: string | null;
+  collectionIds?: string[];
   /** Set by the database on insert; read-only. */
   createdAt?: string | null;
 }
@@ -124,9 +179,13 @@ export interface Order {
   codFeeINR?: number;
   totalINR: number;
   totalUSD: number;
-  paymentMethod: 'Razorpay' | 'Card' | 'UPI' | 'COD';
+  paymentMethod: string;
   paymentStatus: 'Pending' | 'Paid' | 'Failed';
-  orderStatus: 'Placed' | 'Accepted' | 'In Process' | 'Shipped' | 'Out for Delivery' | 'Delivered' | 'Cancelled';
+  orderStatus: OrderStatus;
+  channel?: Channel;
+  externalOrderId?: string | null;
+  rtoReceivedAt?: string | null;
+  couponCode?: string | null;
   razorpayOrderId?: string;
   razorpayPaymentId?: string;
   giftWrapped?: boolean;

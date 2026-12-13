@@ -10,6 +10,7 @@ export const CategoriesPage: React.FC = () => {
   const [subInputs, setSubInputs] = useState<Record<string, string>>({});
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
+  const [seoFor, setSeoFor] = useState<string | null>(null);
 
   const refresh = () => apiJson<Category[]>('/api/categories').then(setCategories).catch(() => {});
   useEffect(() => { refresh(); }, []);
@@ -131,6 +132,13 @@ export const CategoriesPage: React.FC = () => {
               </div>
               <div className="flex gap-2">
                 <button
+                  onClick={() => setSeoFor(seoFor === cat.id ? null : cat.id)}
+                  className="px-2 py-1 text-[10px] uppercase tracking-wider border border-[#EAE5D9] hover:border-[#B8860B] text-[#996515] rounded-xs"
+                  title="Description and Google details for this category's page"
+                >
+                  SEO
+                </button>
+                <button
                   onClick={() => startRename(cat)}
                   className="p-1.5 border border-[#EAE5D9] hover:border-[#B8860B] text-[#996515] rounded-xs"
                   title="Rename"
@@ -147,10 +155,13 @@ export const CategoriesPage: React.FC = () => {
               </div>
             </div>
 
+            {seoFor === cat.id && <SeoEditor category={cat} onSaved={() => { setSeoFor(null); refresh(); }} />}
+
             {/* Sub-categories */}
             <div className="p-4 space-y-2">
               {(cat.children ?? []).map(sub => (
-                <div key={sub.id} className="flex items-center justify-between text-xs pl-2">
+                <React.Fragment key={sub.id}>
+                <div className="flex items-center justify-between text-xs pl-2">
                   <div className="flex items-center gap-2 text-[#18181B]">
                     <CornerDownRight className="w-3.5 h-3.5 text-[#B8860B]" />
                     {renamingId === sub.id ? (
@@ -163,6 +174,13 @@ export const CategoriesPage: React.FC = () => {
                     )}
                   </div>
                   <div className="flex gap-2">
+                    <button
+                      onClick={() => setSeoFor(seoFor === sub.id ? null : sub.id)}
+                      className="px-1.5 py-0.5 text-[9px] uppercase tracking-wider border border-[#EAE5D9] hover:border-[#B8860B] text-[#996515] rounded-xs"
+                      title="Description and Google details for this sub-category's page"
+                    >
+                      SEO
+                    </button>
                     <button
                       onClick={() => startRename(sub)}
                       className="p-1 border border-[#EAE5D9] hover:border-[#B8860B] text-[#996515] rounded-xs"
@@ -179,6 +197,8 @@ export const CategoriesPage: React.FC = () => {
                     </button>
                   </div>
                 </div>
+                {seoFor === sub.id && <SeoEditor category={sub} onSaved={() => { setSeoFor(null); refresh(); }} />}
+              </React.Fragment>
               ))}
               {(cat.children ?? []).length === 0 && (
                 <p className="text-[10px] text-[#6B7280] pl-2">No sub-categories yet.</p>
@@ -217,6 +237,51 @@ export const CategoriesPage: React.FC = () => {
           </div>
         )}
       </div>
+    </div>
+  );
+};
+
+/** The words above a category's product list, and what Google shows for it. */
+const SeoEditor: React.FC<{ category: Category; onSaved: () => void }> = ({ category, onSaved }) => {
+  const [form, setForm] = useState({
+    description: category.description ?? '',
+    seoTitle: category.seoTitle ?? '',
+    seoDescription: category.seoDescription ?? '',
+  });
+  const [saving, setSaving] = useState(false);
+  const field = 'w-full bg-[#FBF9F5] border border-[#EAE5D9] p-2 rounded-xs text-xs focus:border-[#B8860B] focus:outline-none';
+  const save = async () => {
+    setSaving(true);
+    try {
+      await apiJson(`/api/categories/${category.id}`, { method: 'PUT', body: JSON.stringify(form) });
+      toast.success('Saved');
+      onSaved();
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not save');
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <div className="m-4 p-4 border border-[#B8860B]/30 bg-[#FFFDF8] rounded-xs space-y-3 text-xs">
+      <p className="text-[10px] text-[#6B7280]">Page: alkaif.in/category/{category.id}</p>
+      <div>
+        <label className="text-[#996515] block mb-1">DESCRIPTION (shown above the products)</label>
+        <textarea rows={3} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} className={field} />
+      </div>
+      <div className="grid sm:grid-cols-2 gap-3">
+        <div>
+          <label className="text-[#996515] block mb-1">SEO TITLE ({form.seoTitle.length}/60)</label>
+          <input value={form.seoTitle} onChange={e => setForm({ ...form, seoTitle: e.target.value })} placeholder={`${category.name} | AL-KAIF`} className={field} />
+        </div>
+        <div>
+          <label className="text-[#996515] block mb-1">SEO DESCRIPTION ({form.seoDescription.length}/160)</label>
+          <textarea rows={2} value={form.seoDescription} onChange={e => setForm({ ...form, seoDescription: e.target.value })} className={field} />
+        </div>
+      </div>
+      <button onClick={save} disabled={saving} className="px-4 py-2 bg-[#B8860B] text-black font-semibold uppercase tracking-wider rounded-xs hover:bg-[#D19A1C] disabled:opacity-50">
+        {saving ? 'Saving…' : 'Save'}
+      </button>
     </div>
   );
 };
