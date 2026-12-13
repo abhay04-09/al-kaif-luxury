@@ -71,9 +71,12 @@ alter table users add column if not exists token_version integer not null defaul
 -- Set for a number that keeps refusing cash-on-delivery parcels.
 alter table users add column if not exists cod_disabled boolean not null default false;
 
--- Accounts created by OTP have a phone and no email: that phone was verified.
+-- Numbers already on file are trusted as they stand: many were confirmed by an
+-- OTP sign-in that matched them, and nothing records which. Treating them all
+-- as unproved would send real customers into an empty new account at their
+-- next OTP sign-in. From now on, a number typed into a form starts unproved.
 update users set phone_verified_at = created_at
- where phone_verified_at is null and phone is not null and email is null;
+ where phone_verified_at is null and phone is not null;
 -- Accounts created by Google have an email and no password: Google verified it.
 -- Administrators are trusted as they stand.
 update users set email_verified_at = created_at
