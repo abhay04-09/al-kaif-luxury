@@ -131,7 +131,7 @@ export default function RefundPolicyPage() {
                 {legal.email}
               </a>
             </>,
-            `Grievance Officer: ${legal.grievanceOfficer}`,
+            `Grievance Officer: ${legal.grievanceOfficer} (${legal.grievanceOfficerRole})`,
             `Address: ${addressOneLine}`
           ]}
         />

@@ -5,12 +5,8 @@
  * address or an out-of-date returns window is the sort of thing a customer
  * quotes back at you in a dispute. Correct it here and every page follows.
  *
- * Values come from the shop's policy document of December 2026. The entries
- * marked TO CONFIRM are the ones only the proprietor can settle; they render
- * visibly on the page so they cannot ship unnoticed.
+ * Values come from the shop's policy document of December 2026.
  */
-
-const PENDING = (what: string) => `[${what} — to be confirmed]`;
 
 export const legal = {
   brand: "AL-KAIF",
@@ -65,9 +61,11 @@ export const legal = {
   /** Courts named for any dispute. */
   jurisdiction: "Vapi / Valsad, Gujarat",
 
-  // TO CONFIRM: the Consumer Protection (E-Commerce) Rules 2020 and the DPDP
-  // Act 2023 require a named person for complaints.
-  grievanceOfficer: PENDING("Grievance Officer name"),
+  // The Consumer Protection (E-Commerce) Rules 2020 and the DPDP Act 2023
+  // require a named person for complaints. Named by the shop, December 2026;
+  // reached on the shop's own email and phone above.
+  grievanceOfficer: "Mohammad Kabir Kaif Khan",
+  grievanceOfficerRole: "Owner",
 
   lastUpdated: "December 2026"
 } as const;

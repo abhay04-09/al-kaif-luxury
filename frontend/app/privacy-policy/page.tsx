@@ -129,7 +129,7 @@ export default function PrivacyPolicyPage() {
       <Section title="9. Grievance Officer">
         <List
           items={[
-            `Name: ${legal.grievanceOfficer}`,
+            `Name: ${legal.grievanceOfficer} (${legal.grievanceOfficerRole})`,
             <>
               Email:{" "}
               <a className={link} href={`mailto:${legal.email}`}>
@@ -145,6 +145,7 @@ export default function PrivacyPolicyPage() {
             `Address: ${addressOneLine}`
           ]}
         />
+        <p>We acknowledge complaints within 48 hours and resolve them within one month.</p>
       </Section>
 
       <Section title="10. Changes">
