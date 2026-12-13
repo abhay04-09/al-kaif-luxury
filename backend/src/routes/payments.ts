@@ -13,7 +13,7 @@ const app = new Hono<AppEnv>();
 
 app.post('/api/payments/razorpay/order', requireAuth, async c => {
   const body = await c.req.json();
-  const { items, shippingAddress, customerName, customerEmail, customerPhone, giftWrapped, notes } = body;
+  const { items, shippingAddress, customerName, customerEmail, customerPhone, giftWrapped, notes, couponCode } = body;
   // Checked before Razorpay is asked for anything: a client charged for an
   // order that is then refused over its address is the worst of both.
   const badAddress = addressProblem(shippingAddress);
@@ -21,9 +21,9 @@ app.post('/api/payments/razorpay/order', requireAuth, async c => {
   // Razorpay is asked for the whole amount, delivery included — a payment
   // window showing less than the order costs is a shortfall nobody can fix
   // afterwards.
-  const priced = await priceOrder(c.env, items, { address: shippingAddress, cod: false });
-  const rzpOrder = await createRazorpayOrder(c.env, priced.grandTotalINR, `rcpt_${Date.now()}`);
   const user = currentUser(c);
+  const priced = await priceOrder(c.env, items, { address: shippingAddress, cod: false, couponCode, userId: user?.sub ?? null });
+  const rzpOrder = await createRazorpayOrder(c.env, priced.grandTotalINR, `rcpt_${Date.now()}`);
 
   // A checkout that was opened and abandoned leaves its basket parked forever.
   // Razorpay orders expire long before this, so anything older is dead weight.

@@ -2,6 +2,9 @@ import type { Env } from '../env';
 import { getDb, rowToOrder } from './db';
 import { sendOrderEmails } from './email';
 import { priceItems } from './pricing';
+import type { AppliedCoupon } from './pricing';
+import { CartError } from './http';
+import { NOT_YET_SHIPPED } from './statuses';
 
 export type PricedCart = Awaited<ReturnType<typeof priceItems>>;
 export type PricedLine = PricedCart['lines'][number];
@@ -28,6 +31,8 @@ export interface PricedForOrder {
   taxINR: number;
   totalINR: number;
   totalUSD: number;
+  /** The coupon already taken off these lines, if any. */
+  coupon?: AppliedCoupon | null;
 }
 
 export interface OrderDraft {
@@ -46,6 +51,14 @@ export interface OrderDraft {
   razorpayPaymentId: string | null;
   giftWrapped?: boolean;
   notes?: string | null;
+  /** 'website' unless the order came from a marketplace. */
+  channel?: 'website' | 'amazon' | 'flipkart' | 'meesho';
+  /** The marketplace's own order ID. One ID is accepted once. */
+  externalOrderId?: string | null;
+  /** When the marketplace order was placed; now, otherwise. */
+  createdAt?: string | null;
+  /** False for marketplace orders: the marketplace tells its own customer. */
+  sendEmails?: boolean;
 }
 
 // ---------------------------------------------------------------- the parked basket
@@ -77,6 +90,7 @@ export function toSnapshot(priced: PricedForOrder): PricedForOrder {
     taxINR: priced.taxINR,
     totalINR: priced.totalINR,
     totalUSD: priced.totalUSD,
+    coupon: priced.coupon ?? null,
   };
 }
 
@@ -116,7 +130,7 @@ export async function codProblem(env: Env, userId: string): Promise<string | nul
     .select('id', { count: 'exact', head: true })
     .eq('user_id', userId)
     .eq('payment_method', 'COD')
-    .in('order_status', ['Placed', 'Accepted', 'In Process']);
+    .in('order_status', NOT_YET_SHIPPED);
   if (error) throw new Error(error.message);
   if ((count ?? 0) >= MAX_OPEN_COD_ORDERS) {
     return `You already have ${MAX_OPEN_COD_ORDERS} cash-on-delivery orders on the way. Please pay online, or wait for one to arrive.`;
@@ -163,7 +177,7 @@ function orderRow(draft: OrderDraft) {
     shipping_address: draft.shippingAddress,
     subtotal_inr: draft.priced.subtotalINR,
     tax_inr: draft.priced.taxINR,
-    discount_inr: 0,
+    discount_inr: draft.priced.coupon?.discountINR ?? 0,
     shipping_inr: shippingINR,
     cod_fee_inr: codFeeINR,
     // What was actually charged: the goods, the delivery, and the cash fee.
@@ -175,7 +189,22 @@ function orderRow(draft: OrderDraft) {
     razorpay_payment_id: draft.razorpayPaymentId,
     gift_wrapped: !!draft.giftWrapped,
     notes: draft.notes ?? null,
+    order_status: 'Unfulfilled',
+    channel: draft.channel ?? 'website',
+    external_order_id: draft.externalOrderId ?? null,
+    created_at: draft.createdAt ?? null,
+    coupon_id: draft.priced.coupon?.id ?? null,
+    coupon_code: draft.priced.coupon?.code ?? null,
+    // Cash on delivery is refused when its coupon has just run out. A card
+    // payment has already been taken and is never refused.
+    coupon_strict: draft.paymentMethod === 'COD',
   };
+}
+
+/** The pre-024 insert: only columns that exist without migration 025. */
+function legacyRow(draft: OrderDraft) {
+  const { coupon_id: _a, coupon_code: _b, coupon_strict: _c, channel: _d, external_order_id: _e, created_at: _f, ...row } = orderRow(draft);
+  return { ...row, order_status: 'Placed' };
 }
 
 function itemRows(draft: OrderDraft) {
@@ -217,6 +246,9 @@ export async function writeOrder(env: Env, draft: OrderDraft) {
     id = legacy;
   } else {
     if (isDuplicatePayment(error)) return 'duplicate' as const;
+    if (error && /COUPON_UNAVAILABLE/.test(error.message)) {
+      throw new CartError(`The coupon ${draft.priced.coupon?.code ?? ''} has just been used up. Remove it and try again.`);
+    }
     if (error || !data) throw new Error(error?.message ?? 'Order insert failed');
     if ((data as any).duplicate) return 'duplicate' as const;
     id = String((data as any).id);
@@ -230,7 +262,7 @@ export async function writeOrder(env: Env, draft: OrderDraft) {
 
   // A mail failure is never allowed to undo an order that has been paid for.
   try {
-    await sendOrderEmails(env, order);
+    if (draft.sendEmails !== false) await sendOrderEmails(env, order);
   } catch (err) {
     console.error(`Order emails failed for ${order.orderNumber}:`, err);
   }
@@ -244,7 +276,7 @@ async function writeOrderLegacy(env: Env, draft: OrderDraft): Promise<string | '
   const id = `ord-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
   const { error: orderErr } = await db
     .from('orders')
-    .insert({ id, order_number: await nextOrderNumber(db), order_status: 'Placed', ...orderRow(draft) });
+    .insert({ id, order_number: await nextOrderNumber(db), ...legacyRow(draft) });
   if (isDuplicatePayment(orderErr)) return 'duplicate';
   if (orderErr) throw new Error(orderErr.message);
 

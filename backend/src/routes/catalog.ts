@@ -1,12 +1,13 @@
 import { Hono } from 'hono';
-import { getDb, rowToProduct, productToRow, rowToCategory, buildCategoryTree } from '../lib/db';
+import { getDb, rowToProduct, productToRow, rowToCategory, buildCategoryTree, cleanSlug } from '../lib/db';
 import { requireAdmin } from '../lib/auth';
 import { getPriceTierSettings, priceTierOf, TIER_IDS } from '../lib/settings';
 import { CartError } from '../lib/http';
 import type { AppEnv } from '../lib/http';
 import { fetchAll } from '../lib/fetch-all';
 import { readCatalogue, storeCatalogue } from '../lib/catalogue-cache';
-import { catalogueRows } from '../lib/catalogue-snapshot';
+import { catalogueRows, catalogueSnapshot, isVisible } from '../lib/catalogue-snapshot';
+import { assertSkuFree, setProductCollections, uniqueSlug } from '../lib/product-admin';
 
 /**
  * The columns a product card, the bag and the checkout need. ?view=card leaves
@@ -42,7 +43,7 @@ const app = new Hono<AppEnv>();
 // ---------------------------------------------------------------- products
 
 app.get('/api/products', async c => {
-  const { category, subcategory, search, featured, newArrival, archived, tier, view } = c.req.query();
+  const { category, subcategory, search, featured, newArrival, archived, tier, view, collection } = c.req.query();
   const card = view === 'card';
 
   // The archive is the panel's business: read straight from the database, never cached.
@@ -81,7 +82,15 @@ app.get('/api/products', async c => {
       // No execution context (tests): let it run on its own.
     }
   };
-  let rows = await catalogueRows(c.env, defer);
+  const snapshot = await catalogueSnapshot(c.env, defer);
+  // A piece with no photo yet (an Excel import waiting for one) is not shown.
+  let rows = snapshot.rows.filter(isVisible);
+  if (collection) {
+    // In the order the shop arranged the collection.
+    const wanted = snapshot.collections.find(k => k.id === collection && k.active);
+    const byId = new Map(rows.map(r => [r.id, r]));
+    rows = (wanted?.productIds ?? []).map(id => byId.get(id)).filter(Boolean);
+  }
   if (category && category !== 'all') rows = rows.filter(r => r.category === category);
   if (subcategory) rows = rows.filter(r => r.subcategory === subcategory);
   if (featured === 'true') rows = rows.filter(r => r.featured === true);
@@ -124,8 +133,61 @@ app.get('/api/products/:id', async c => {
     }
   });
   const data = rows.find(r => r.id === c.req.param('id'));
-  if (!data) return c.json({ error: 'Product not found' }, 404);
+  if (!data || !isVisible(data)) return c.json({ error: 'Product not found' }, 404);
   return c.json(rowToProduct(data));
+});
+
+/**
+ * A piece by its web address. An address it used to have answers with the one
+ * it has now, so the website can send a permanent (301) redirect.
+ */
+app.get('/api/products/by-slug/:slug', async c => {
+  const slug = cleanSlug(c.req.param('slug'));
+  const rows = await catalogueRows(c.env, p => {
+    try {
+      c.executionCtx.waitUntil(p);
+    } catch {
+      // No execution context (tests).
+    }
+  });
+  const found = rows.find(r => r.slug === slug && isVisible(r));
+  if (found) return c.json({ product: rowToProduct(found) });
+
+  const { data: moved } = await getDb(c.env)
+    .from('product_slug_redirects')
+    .select('product_id')
+    .eq('slug', slug)
+    .maybeSingle();
+  const target = moved ? rows.find(r => r.id === moved.product_id && isVisible(r)) : null;
+  if (target?.slug) return c.json({ redirectTo: target.slug });
+  return c.json({ error: 'Product not found' }, 404);
+});
+
+/**
+ * Every product the shop has that is not archived — pieces waiting for a photo
+ * included — with the collections each is in. For the panel.
+ */
+app.get('/api/admin/products', requireAdmin, async c => {
+  const snapshot = await catalogueSnapshot(c.env, p => {
+    try {
+      c.executionCtx.waitUntil(p);
+    } catch {
+      // No execution context (tests).
+    }
+  });
+  const memberOf = new Map<string, string[]>();
+  for (const k of snapshot.collections) {
+    for (const id of k.productIds) memberOf.set(id, [...(memberOf.get(id) ?? []), k.id]);
+  }
+  const tiers = await getPriceTierSettings(c.env);
+  return c.json(
+    snapshot.rows.map(row => {
+      const product = rowToProduct(row);
+      return { ...product, priceTier: priceTierOf(product.priceINR, tiers), collectionIds: memberOf.get(row.id) ?? [] };
+    }),
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
 });
 
 /**
@@ -260,10 +322,15 @@ app.post('/api/products', requireAdmin, async c => {
   // databases created before migration 003.
   if (row.price_usd === undefined) row.price_usd = 0;
   await assertMrpAbovePrice(db, row);
+  await assertSkuFree(db, row.sku);
+  // Its own address, from the one asked for or from its name. A copy of a
+  // piece arrives with the original's address and gets a new one.
+  row.slug = await uniqueSlug(db, String(body.slug || body.name || row.id));
 
   const { data, error } = await db.from('products').insert(row).select('*').single();
   if (error || !data) throw new Error(error?.message ?? 'Insert failed');
-  return c.json(rowToProduct(data), 201);
+  await setProductCollections(db, data.id, body.collectionIds);
+  return c.json({ ...rowToProduct(data), collectionIds: Array.isArray(body.collectionIds) ? body.collectionIds : [] }, 201);
 });
 
 app.put('/api/products/:id', requireAdmin, async c => {
@@ -273,10 +340,32 @@ app.put('/api/products/:id', requireAdmin, async c => {
   delete row.id; // never change the primary key
   // Clearing the SKU field hands the code back to us, same as on create.
   if (row.sku !== undefined && !row.sku) row.sku = `ALK-NEW-${Math.floor(1000 + Math.random() * 9000)}`;
-  await assertMrpAbovePrice(db, row, c.req.param('id'));
-  const { data, error } = await db.from('products').update(row).eq('id', c.req.param('id')).select('*').maybeSingle();
+  const id = c.req.param('id')!;
+  await assertMrpAbovePrice(db, row, id);
+  if (row.sku !== undefined) await assertSkuFree(db, row.sku, id);
+
+  // A changed address: the old one keeps working, as a permanent redirect.
+  let oldSlug: string | null = null;
+  if (row.slug !== undefined) {
+    const { data: current } = await db.from('products').select('slug').eq('id', id).maybeSingle();
+    if (!row.slug || row.slug === current?.slug) {
+      delete row.slug;
+    } else {
+      const free = await uniqueSlug(db, String(row.slug), id);
+      if (free !== row.slug) throw new CartError(`The address /products/${row.slug} is already used by another piece`);
+      oldSlug = current?.slug ?? null;
+    }
+  }
+
+  const { data, error } = await db.from('products').update(row).eq('id', id).select('*').maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) return c.json({ error: 'Product not found' }, 404);
+  if (oldSlug) {
+    await db.from('product_slug_redirects').upsert({ slug: oldSlug, product_id: id });
+    // An address given back to a piece is live again, not a redirect.
+    await db.from('product_slug_redirects').delete().eq('slug', data.slug);
+  }
+  await setProductCollections(db, id, body.collectionIds);
   return c.json(rowToProduct(data));
 });
 
@@ -346,10 +435,14 @@ app.post('/api/categories', requireAdmin, async c => {
 });
 
 app.put('/api/categories/:id', requireAdmin, async c => {
-  const { name, sort } = await c.req.json();
+  const { name, sort, description, seoTitle, seoDescription } = await c.req.json();
   const updates: Record<string, unknown> = {};
   if (name !== undefined) updates.name = String(name).trim();
   if (sort !== undefined) updates.sort = Number(sort) || 0;
+  const text = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max) || null;
+  if (description !== undefined) updates.description = text(description, 2000);
+  if (seoTitle !== undefined) updates.seo_title = text(seoTitle, 120);
+  if (seoDescription !== undefined) updates.seo_description = text(seoDescription, 320);
   if (Object.keys(updates).length === 0) return c.json({ error: 'Nothing to update' }, 400);
 
   const db = getDb(c.env);

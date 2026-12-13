@@ -24,4 +24,8 @@ export interface Env {
   ADMIN_PASSWORD: string;
   /** Must be presented to run /api/setup/init. Unset means the route is closed. */
   SETUP_SECRET: string;
+  /** Review photos. All three are Worker secrets; photos are off while any is unset. */
+  CLOUDINARY_CLOUD_NAME: string;
+  CLOUDINARY_API_KEY: string;
+  CLOUDINARY_API_SECRET: string;
 }

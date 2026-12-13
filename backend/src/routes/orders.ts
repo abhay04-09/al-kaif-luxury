@@ -9,6 +9,7 @@ import { cancelShipment, getQuotes, isShipmozoConfigured, pushOrder, schedulePic
 import { withinRate, TOO_MANY, CartError } from '../lib/http';
 import type { AppEnv } from '../lib/http';
 import { priceItems, pincodeOf } from '../lib/pricing';
+import { ORDER_STATUSES, normaliseStatus, progressOf, statusFromCourier } from '../lib/statuses';
 import type { IncomingItem } from '../lib/pricing';
 import {
   writeOrder,
@@ -92,6 +93,7 @@ type OrderBody = {
   customerPhone: string;
   giftWrapped?: boolean;
   notes?: string | null;
+  couponCode?: string | null;
   payment?: { razorpay_order_id?: string; razorpay_payment_id?: string; razorpay_signature?: string };
 };
 
@@ -124,7 +126,7 @@ async function placeCodOrder(c: Context<AppEnv>, body: OrderBody) {
   const problem = await codProblem(c.env, user.sub);
   if (problem) throw new CartError(problem);
 
-  const priced = await priceItems(c.env, body.items);
+  const priced = await priceItems(c.env, body.items, { couponCode: body.couponCode, userId: user.sub });
   const quote = await quoteShipping(c.env, {
     pincode: pincodeOf(body.shippingAddress),
     cod: true,
@@ -205,7 +207,7 @@ async function confirmCardOrder(c: Context<AppEnv>, body: OrderBody) {
   } else {
     // A checkout parked before migration 024, or one that could not be parked:
     // price it again, as before.
-    priced = await priceItems(c.env, parked?.items ?? body.items);
+    priced = await priceItems(c.env, parked?.items ?? body.items, { couponCode: body.couponCode, userId: user.sub });
     if (parked) {
       shippingINR = Math.round(Number(parked.shipping_inr) || 0);
       codFeeINR = Math.round(Number(parked.cod_fee_inr) || 0);
@@ -307,7 +309,7 @@ app.post('/api/orders/:id/ship', requireAdmin, async c => {
       courier_name: result.courierName,
       shipped_at: new Date().toISOString(),
       // Only claim it has shipped once a parcel actually has a number.
-      order_status: result.awbNumber ? 'Shipped' : row.order_status,
+      order_status: result.awbNumber ? 'Pickup Pending' : row.order_status,
     })
     .eq('id', orderId)
     .select('*, order_items(*)')
@@ -329,7 +331,7 @@ app.put('/api/orders/:id/awb', requireAdmin, async c => {
       awb_number: awb,
       courier_name: courierName ? String(courierName).trim() : null,
       shipped_at: new Date().toISOString(),
-      order_status: 'Shipped',
+      order_status: 'Pickup Pending',
     })
     .eq('id', c.req.param('id'))
     .select('*, order_items(*)')
@@ -396,9 +398,13 @@ app.get('/api/orders/:orderNumber/tracking', requireAuth, async c => {
         .select('order_status')
         .eq('id', row.id)
         .maybeSingle();
-      const from = ORDER_STATUSES.indexOf(current?.order_status);
-      const to = ORDER_STATUSES.indexOf(implied);
-      if (current?.order_status !== 'Cancelled' && from < to) {
+      const now = normaliseStatus(current?.order_status);
+      // A return is news whenever it comes; otherwise only ever forward, and
+      // never out of Cancelled or RTO.
+      const forward = implied === 'RTO'
+        ? now !== 'Cancelled' && now !== 'RTO' && now !== 'Delivered'
+        : now !== 'Cancelled' && now !== 'RTO' && progressOf(now) < progressOf(implied);
+      if (forward) {
         await db.from('orders').update({ order_status: implied }).eq('id', row.id);
       }
     }
@@ -477,7 +483,8 @@ async function settleCancellation(
   db: ReturnType<typeof getDb>,
   row: any,
   by: 'customer' | 'admin',
-  reason?: string
+  reason?: string,
+  options: { restock?: boolean } = {}
 ): Promise<void> {
   // Tell the courier too, or a cancelled order is still collected and sent.
   if (row.shipmozo_order_id && isShipmozoConfigured(env)) {
@@ -492,7 +499,7 @@ async function settleCancellation(
 
   // The pieces go back on the shelf — once, however often this is reached.
   try {
-    await returnOrderStock(env, row.id, row.order_items ?? []);
+    if (options.restock !== false) await returnOrderStock(env, row.id, row.order_items ?? []);
   } catch (err: any) {
     console.error(`Could not restock order ${row.order_number}: ${err?.message}`);
   }
@@ -512,31 +519,6 @@ async function settleCancellation(
     })
     .eq('id', row.id);
   if (error) console.error(`Could not record the cancellation: ${error.message}`);
-}
-
-/** Every status an order can be in, in the order a parcel moves through them. */
-const ORDER_STATUSES = [
-  'Placed',
-  'Accepted',
-  'In Process',
-  'Shipped',
-  'Out for Delivery',
-  'Delivered',
-  'Cancelled',
-] as const;
-
-/**
- * The status a courier's own scan implies, if it implies one.
- *
- * Only the last two steps are taken from the courier — they are the ones the
- * shop cannot see from the atelier. "Undelivered" and "not delivered" are
- * courier language for a failed attempt, and must not read as delivered.
- */
-function statusFromCourier(scan: string | null | undefined): 'Out for Delivery' | 'Delivered' | null {
-  const text = String(scan ?? '').toLowerCase();
-  if (/\bout for delivery\b/.test(text)) return 'Out for Delivery';
-  if (/\bdelivered\b/.test(text) && !/\b(un|not |non[- ]?)delivered\b/.test(text)) return 'Delivered';
-  return null;
 }
 
 // Clients cannot cancel an order themselves: under the December 2026 policy an
@@ -560,18 +542,20 @@ app.put('/api/orders/:id/refund', requireAdmin, async c => {
 });
 
 app.put('/api/orders/:id/status', requireAdmin, async c => {
-  const { status } = await c.req.json();
+  const body = await c.req.json();
   const allowed = ORDER_STATUSES as readonly string[];
-  if (!allowed.includes(status)) return c.json({ error: 'Invalid status' }, 400);
+  if (!allowed.includes(body?.status)) return c.json({ error: 'Invalid status' }, 400);
+  const status: string = body.status;
 
   const db = getDb(c.env);
   const orderId = c.req.param('id')!;
 
   const { data: before } = await db
     .from('orders')
-    .select('order_status')
+    .select('order_status, rto_received_at')
     .eq('id', orderId)
     .maybeSingle();
+  const was = before ? normaliseStatus(before.order_status) : null;
 
   const { data, error } = await db
     .from('orders')
@@ -584,8 +568,12 @@ app.put('/api/orders/:id/status', requireAdmin, async c => {
 
   // Cancelling puts the pieces back on the shelf — but only on the way into
   // Cancelled, so re-saving a cancelled order does not conjure stock.
-  if (status === 'Cancelled' && before?.order_status !== 'Cancelled') {
-    await settleCancellation(c.env, db, data, 'admin');
+  if (status === 'Cancelled' && was !== 'Cancelled') {
+    // A parcel on its way back is not on the shelf yet: its stock returns when
+    // the shop marks it received, not when it is cancelled.
+    await settleCancellation(c.env, db, data, 'admin', undefined, {
+      restock: was !== 'RTO' || Boolean(before?.rto_received_at),
+    });
     const { data: fresh } = await db
       .from('orders')
       .select('*, order_items(*)')
@@ -597,7 +585,7 @@ app.put('/api/orders/:id/status', requireAdmin, async c => {
   // Bringing a cancelled order back takes its pieces off the shelf again. Before,
   // the stock stayed where the cancellation had put it, and cancelling a second
   // time added the same pieces back twice.
-  if (before?.order_status === 'Cancelled' && status !== 'Cancelled') {
+  if (was === 'Cancelled' && status !== 'Cancelled') {
     await retakeOrderStock(c.env, orderId);
     await db
       .from('orders')
@@ -614,5 +602,25 @@ app.put('/api/orders/:id/status', requireAdmin, async c => {
   return c.json(rowToOrder(data));
 });
 
+
+/**
+ * The returned parcel has reached the shop: its pieces go back on the shelf.
+ * Only for an order in RTO, and only once (return_order_stock keeps count).
+ */
+app.put('/api/orders/:id/rto-received', requireAdmin, async c => {
+  const db = getDb(c.env);
+  const orderId = c.req.param('id')!;
+  const { data: row } = await db.from('orders').select('*, order_items(*)').eq('id', orderId).maybeSingle();
+  if (!row) return c.json({ error: 'Order not found' }, 404);
+  if (normaliseStatus(row.order_status) !== 'RTO') {
+    return c.json({ error: 'Only an order in RTO can be marked as received back' }, 400);
+  }
+  if (!row.rto_received_at) {
+    await returnOrderStock(c.env, orderId, row.order_items ?? []);
+    await db.from('orders').update({ rto_received_at: new Date().toISOString() }).eq('id', orderId);
+  }
+  const { data: fresh } = await db.from('orders').select('*, order_items(*)').eq('id', orderId).single();
+  return c.json(rowToOrder(fresh));
+});
 
 export default app;

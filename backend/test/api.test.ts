@@ -158,7 +158,7 @@ describe('API', () => {
 
     await app.request('/api/products?featured=true', {}, withBucket);
     await flush();
-    expect(bucket.has('cache/catalogue.json')).toBe(true);
+    expect(bucket.has('cache/catalogue-v2.json')).toBe(true);
     expect(reads()).toBe(1);
 
     // A new instance (empty memory) reads the copy from R2, not Supabase.
@@ -168,7 +168,7 @@ describe('API', () => {
     expect(reads()).toBe(1);
 
     // The public image route will not hand the copy out.
-    expect((await app.request('/api/images/cache/catalogue.json', {}, withBucket)).status).toBe(404);
+    expect((await app.request('/api/images/cache/catalogue-v2.json', {}, withBucket)).status).toBe(404);
 
     // A sign-in attempt changes nothing.
     await app.request('/api/auth/login', { method: 'POST', body: '{}' , headers: { 'Content-Type': 'application/json' } }, withBucket);

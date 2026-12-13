@@ -6,6 +6,8 @@ import { getOffers, offerFor, percentOff } from './offers';
 import { allocate, inPool, rowToCombo } from './combos';
 import type { Combo } from './combos';
 import { CartError } from './http';
+import { applyCoupon, findCoupon } from './coupons';
+import type { LineKind } from './coupons';
 
 // ---------------------------------------------------------------- orders
 
@@ -49,7 +51,14 @@ export function splitTax(totalINR: number) {
   return { subtotalINR: totalINR - taxINR, taxINR };
 }
 
-export async function priceItems(env: Env, items: IncomingItem[]) {
+export interface PriceOptions {
+  /** A coupon code typed at the cart. Checked and applied here. */
+  couponCode?: string | null;
+  /** Who is buying: per-customer coupon limits need it. */
+  userId?: string | null;
+}
+
+export async function priceItems(env: Env, items: IncomingItem[], options: PriceOptions = {}) {
   if (!Array.isArray(items) || items.length === 0) throw new CartError('Cart is empty');
   const db = getDb(env);
 
@@ -90,6 +99,7 @@ export async function priceItems(env: Env, items: IncomingItem[]) {
   };
 
   const lines: {
+    kind: LineKind;
     product: ReturnType<typeof rowToProduct>;
     quantity: number;
     selectedMetal?: string;
@@ -103,12 +113,12 @@ export async function priceItems(env: Env, items: IncomingItem[]) {
   for (const i of singles) {
     const product = available(byId.get(i.productId), i.productId);
     const quantity = Math.max(1, Math.min(50, Math.floor(Number(i.quantity) || 1)));
-    const line = { quantity, selectedMetal: i.selectedMetal, selectedSize: i.selectedSize };
     const tier = tiers ? TIER_IDS[priceTierOf(product.priceINR, tiers)] : null;
     const offer = tier
       ? offerFor(offers, product.subcategory, tier as 'classic' | 'standard' | 'premium')
       : null;
-
+    const kind: LineKind = offer ? 'offer' : 'plain';
+    const line = { kind, quantity, selectedMetal: i.selectedMetal, selectedSize: i.selectedSize };
     if (offer?.type === 'percent') {
       want(product.id, quantity);
       lines.push({
@@ -171,6 +181,7 @@ export async function priceItems(env: Env, items: IncomingItem[]) {
       chosen.forEach((product, index) => {
         want(product.id, 1);
         lines.push({
+          kind: 'combo',
           // Recorded at its share of the combo price, and named for the combo,
           // so the order, the packing slip and the email all say what it was.
           product: {
@@ -203,8 +214,19 @@ export async function priceItems(env: Env, items: IncomingItem[]) {
     }
   }
 
-  return totalsOf(lines);
+  // A coupon comes off last, after offers and combos have set each line's price.
+  if (options.couponCode && String(options.couponCode).trim()) {
+    const coupon = await findCoupon(env, String(options.couponCode), options.userId ?? null);
+    const { lines: discounted, discountINR } = applyCoupon(lines, coupon);
+    return {
+      ...totalsOf(discounted),
+      coupon: { id: coupon.id, code: coupon.code, discountINR } as AppliedCoupon | null,
+    };
+  }
+  return { ...totalsOf(lines), coupon: null as AppliedCoupon | null };
 }
+
+export type AppliedCoupon = { id: string; code: string; discountINR: number };
 
 type Line = {
   product: { priceINR: number; priceUSD?: number | null; category?: string | null };
@@ -258,9 +280,9 @@ export function pincodeOf(address: unknown): string | null {
 export async function priceOrder(
   env: Env,
   items: IncomingItem[],
-  options: { address?: unknown; pincode?: string | null; cod: boolean }
+  options: { address?: unknown; pincode?: string | null; cod: boolean } & PriceOptions
 ) {
-  const priced = await priceItems(env, items);
+  const priced = await priceItems(env, items, options);
   const pieces = priced.lines.reduce((n, l) => n + l.quantity, 0);
 
   const quote = await quoteShipping(env, {

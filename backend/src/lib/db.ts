@@ -1,6 +1,7 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import type { Env } from '../env';
 import type { Product, Order, CartItem, Category } from '../types';
+import { normaliseStatus } from './statuses';
 
 export function getDb(env: Env): SupabaseClient {
   return createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
@@ -13,6 +14,8 @@ export function getDb(env: Env): SupabaseClient {
 export function rowToProduct(r: any): Product {
   return {
     id: r.id,
+    /** The piece's web address, /products/<slug>. Stored; never changes by itself. */
+    slug: r.slug ?? null,
     name: r.name,
     subtitle: r.subtitle ?? '',
     category: r.category,
@@ -150,6 +153,7 @@ export function productToRow(p: Partial<Product>): Record<string, unknown> {
   if (p.seoTitle !== undefined) row.seo_title = p.seoTitle || null;
   if (p.seoDescription !== undefined) row.seo_description = p.seoDescription || null;
   if (p.seoKeywords !== undefined) row.seo_keywords = p.seoKeywords || null;
+  if (p.slug !== undefined && p.slug !== null) row.slug = cleanSlug(p.slug);
   return row;
 }
 
@@ -159,7 +163,20 @@ export function rowToCategory(r: any): Category {
     name: r.name,
     parentId: r.parent_id ?? null,
     sort: r.sort ?? 0,
+    description: r.description ?? null,
+    seoTitle: r.seo_title ?? null,
+    seoDescription: r.seo_description ?? null,
   };
+}
+
+/** A web address part: lower case letters, digits and single dashes. */
+export function cleanSlug(value: unknown): string {
+  return String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 120);
 }
 
 /** Turns flat category rows into a tree: top-level categories with `children`. */
@@ -213,7 +230,11 @@ export function rowToOrder(r: any): Order {
     totalUSD: Number(r.total_usd),
     paymentMethod: r.payment_method,
     paymentStatus: r.payment_status,
-    orderStatus: r.order_status,
+    orderStatus: normaliseStatus(r.order_status),
+    channel: r.channel ?? 'website',
+    externalOrderId: r.external_order_id ?? null,
+    rtoReceivedAt: r.rto_received_at ?? null,
+    couponCode: r.coupon_code ?? null,
     razorpayOrderId: r.razorpay_order_id ?? undefined,
     razorpayPaymentId: r.razorpay_payment_id ?? undefined,
     giftWrapped: r.gift_wrapped,

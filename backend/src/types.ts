@@ -7,10 +7,16 @@ export interface Category {
   parentId?: string | null;
   sort?: number;
   children?: Category[];
+  description?: string | null;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
 }
 
 export interface Product {
   id: string;
+  slug?: string | null;
+  /** The collections this piece is shown in. */
+  collectionIds?: string[];
   name: string;
   subtitle: string;
   category: CategoryType;
@@ -129,7 +135,11 @@ export interface Order {
   totalUSD: number;
   paymentMethod: 'Razorpay' | 'Card' | 'UPI' | 'COD';
   paymentStatus: 'Pending' | 'Paid' | 'Failed';
-  orderStatus: 'Placed' | 'Accepted' | 'In Process' | 'Shipped' | 'Out for Delivery' | 'Delivered' | 'Cancelled';
+  orderStatus: 'Unfulfilled' | 'Fulfilled' | 'Pickup Pending' | 'In Transit' | 'Delivered' | 'Cancelled' | 'RTO';
+  channel?: 'website' | 'amazon' | 'flipkart' | 'meesho';
+  externalOrderId?: string | null;
+  rtoReceivedAt?: string | null;
+  couponCode?: string | null;
   razorpayOrderId?: string;
   razorpayPaymentId?: string;
   giftWrapped?: boolean;
