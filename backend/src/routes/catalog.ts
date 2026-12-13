@@ -1,0 +1,315 @@
+import { Hono } from 'hono';
+import { getDb, rowToProduct, productToRow, rowToCategory, buildCategoryTree } from '../lib/db';
+import { requireAdmin } from '../lib/auth';
+import { getPriceTierSettings, priceTierOf, TIER_IDS } from '../lib/settings';
+import { CartError } from '../lib/http';
+import type { AppEnv } from '../lib/http';
+
+const app = new Hono<AppEnv>();
+
+// ---------------------------------------------------------------- products
+
+app.get('/api/products', async c => {
+  const { category, subcategory, search, featured, newArrival, archived, tier } = c.req.query();
+  const db = getDb(c.env);
+  const wantArchived = archived === 'true';
+
+  const build = (filterArchived: boolean) => {
+    let query = db.from('products').select('*').order('created_at', { ascending: false });
+    // Archived pieces are hidden everywhere unless they are what was asked for,
+    // so the storefront never has to know the flag exists.
+    if (filterArchived) query = query.eq('archived', wantArchived);
+    if (category && category !== 'all') query = query.eq('category', category);
+    if (subcategory) query = query.eq('subcategory', subcategory);
+    if (featured === 'true') query = query.eq('featured', true);
+    if (newArrival === 'true') query = query.eq('is_new_arrival', true);
+    if (search) {
+      // Pasted straight into a PostgREST filter, a comma or a bracket in the
+      // search term rewrites the filter around it. Only the characters a client
+      // could reasonably be searching for survive.
+      const safe = String(search).replace(/[^\p{L}\p{N} .&-]/gu, ' ').trim().slice(0, 80);
+      if (safe) {
+        query = query.or(
+          `name.ilike.%${safe}%,description.ilike.%${safe}%,subtitle.ilike.%${safe}%`
+        );
+      }
+    }
+    return query;
+  };
+
+  let { data, error } = await build(true);
+
+  // Migration 004 may not have run yet. Serving the catalogue unfiltered beats
+  // failing the request outright, so fall back rather than take the shop down.
+  if (error && /archived/i.test(error.message)) {
+    if (wantArchived) return c.json([]);
+    ({ data, error } = await build(false));
+  }
+
+  if (error) throw new Error(error.message);
+
+  // The band is worked out from the price every time it is asked for, so a
+  // piece cannot be sitting in Premium with a Classic price beside it.
+  const tiers = await getPriceTierSettings(c.env);
+  let products = (data ?? []).map(row => {
+    const product = rowToProduct(row);
+    return { ...product, priceTier: priceTierOf(product.priceINR, tiers) };
+  });
+
+  if (tier) {
+    const wanted = String(tier).toLowerCase();
+    products = products.filter(p => TIER_IDS[p.priceTier] === wanted);
+  }
+
+  return c.json(products);
+});
+
+app.get('/api/products/:id', async c => {
+  const db = getDb(c.env);
+  const { data } = await db.from('products').select('*').eq('id', c.req.param('id')).maybeSingle();
+  // An archived piece stays gone even for someone holding an old link.
+  if (!data || data.archived) return c.json({ error: 'Product not found' }, 404);
+  return c.json(rowToProduct(data));
+});
+
+/**
+ * Keeps the struck-through price honest.
+ *
+ * The database has a constraint, but a raw constraint violation reaches the
+ * panel as a wall of Postgres, so the same rule is stated here in a sentence
+ * the shop can act on. On an edit the selling price may not be in the patch, so
+ * the stored one is fetched rather than assumed.
+ */
+async function assertMrpAbovePrice(
+  db: ReturnType<typeof getDb>,
+  row: Record<string, unknown>,
+  productId?: string
+): Promise<void> {
+  if (row.mrp_inr === undefined || row.mrp_inr === null) return;
+  const mrp = Number(row.mrp_inr);
+
+  let price = row.price_inr === undefined ? NaN : Number(row.price_inr);
+  if (Number.isNaN(price) && productId) {
+    const { data } = await db
+      .from('products')
+      .select('price_inr')
+      .eq('id', productId)
+      .maybeSingle();
+    price = Number(data?.price_inr ?? NaN);
+  }
+  if (Number.isNaN(price)) return;
+
+  if (mrp <= price) {
+    throw new CartError(
+      `The MRP must be higher than the selling price. ₹${mrp} is not above ₹${price} — leave the MRP blank if this piece is not discounted.`
+    );
+  }
+}
+
+/**
+ * Changes the selling price and MRP of many products at once.
+ *
+ * The panel works out the new figures; this checks every one of them again,
+ * because a bulk change is the easiest way to price a whole shelf wrongly. A
+ * product that fails is reported and left as it was — it does not stop the
+ * rest — and the old figures come back so the change can be undone.
+ */
+app.post('/api/pricing/bulk', requireAdmin, async c => {
+  const body = await c.req
+    .json<{ changes?: { id?: unknown; priceINR?: unknown; mrpINR?: unknown }[] }>()
+    .catch(() => ({} as { changes?: { id?: unknown; priceINR?: unknown; mrpINR?: unknown }[] }));
+  const changes = Array.isArray(body.changes) ? body.changes : [];
+  if (changes.length === 0) throw new CartError('There are no price changes to save');
+  if (changes.length > 1000) throw new CartError('Change at most 1,000 products at a time');
+
+  const clean: { id: string; price: number; mrp: number | null }[] = [];
+  const seen = new Set<string>();
+  for (const change of changes) {
+    const id = String(change?.id ?? '');
+    const price = Math.round(Number(change?.priceINR));
+    const mrpRaw = change?.mrpINR;
+    const mrp = mrpRaw === null || mrpRaw === undefined || mrpRaw === '' ? null : Math.round(Number(mrpRaw));
+
+    if (!id || seen.has(id)) throw new CartError('A product appears twice, or has no id');
+    if (!Number.isFinite(price) || price < 1 || price > 1_000_000) {
+      throw new CartError(`${id}: the selling price must be between ₹1 and ₹10,00,000`);
+    }
+    if (mrp !== null && (!Number.isFinite(mrp) || mrp <= price)) {
+      throw new CartError(
+        `${id}: the MRP must be higher than the selling price (₹${price}) — leave it blank for no discount`
+      );
+    }
+    seen.add(id);
+    clean.push({ id, price, mrp });
+  }
+
+  const db = getDb(c.env);
+  const { data: existing, error } = await db
+    .from('products')
+    .select('id, price_inr, mrp_inr')
+    .in('id', clean.map(x => x.id));
+  if (error) throw new Error(error.message);
+  const before = new Map((existing ?? []).map((r: any) => [r.id, r]));
+
+  const failed: { id: string; error: string }[] = [];
+  const undo: { id: string; priceINR: number; mrpINR: number | null }[] = [];
+  let updated = 0;
+
+  const todo = clean.filter(x => {
+    if (before.has(x.id)) return true;
+    failed.push({ id: x.id, error: 'Product not found' });
+    return false;
+  });
+
+  // In small groups, so a long list does not open a hundred connections at once.
+  for (let i = 0; i < todo.length; i += 20) {
+    await Promise.all(
+      todo.slice(i, i + 20).map(async x => {
+        const { error: err } = await db
+          .from('products')
+          .update({ price_inr: x.price, mrp_inr: x.mrp })
+          .eq('id', x.id);
+        if (err) {
+          failed.push({ id: x.id, error: err.message });
+          return;
+        }
+        const old: any = before.get(x.id);
+        undo.push({
+          id: x.id,
+          priceINR: Number(old.price_inr),
+          mrpINR: old.mrp_inr === null || old.mrp_inr === undefined ? null : Number(old.mrp_inr),
+        });
+        updated++;
+      })
+    );
+  }
+
+  return c.json({ updated, failed, undo });
+});
+
+app.post('/api/products', requireAdmin, async c => {
+  const body = await c.req.json();
+  const db = getDb(c.env);
+  const row = productToRow(body);
+  row.id = body.id && String(body.id).startsWith('p-') ? body.id : `p-${Date.now()}`;
+  if (!row.sku) row.sku = `ALK-NEW-${Math.floor(1000 + Math.random() * 9000)}`;
+  // The form no longer collects a dollar price, but the column is NOT NULL on
+  // databases created before migration 003.
+  if (row.price_usd === undefined) row.price_usd = 0;
+  await assertMrpAbovePrice(db, row);
+
+  const { data, error } = await db.from('products').insert(row).select('*').single();
+  if (error || !data) throw new Error(error?.message ?? 'Insert failed');
+  return c.json(rowToProduct(data), 201);
+});
+
+app.put('/api/products/:id', requireAdmin, async c => {
+  const body = await c.req.json();
+  const db = getDb(c.env);
+  const row = productToRow(body);
+  delete row.id; // never change the primary key
+  // Clearing the SKU field hands the code back to us, same as on create.
+  if (row.sku !== undefined && !row.sku) row.sku = `ALK-NEW-${Math.floor(1000 + Math.random() * 9000)}`;
+  await assertMrpAbovePrice(db, row, c.req.param('id'));
+  const { data, error } = await db.from('products').update(row).eq('id', c.req.param('id')).select('*').maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return c.json({ error: 'Product not found' }, 404);
+  return c.json(rowToProduct(data));
+});
+
+/** Archive or restore. Keeps the record and its order history intact. */
+app.put('/api/products/:id/archive', requireAdmin, async c => {
+  const { archived } = await c.req.json<{ archived?: boolean }>();
+  const isArchiving = archived !== false;
+  const db = getDb(c.env);
+
+  const { data, error } = await db
+    .from('products')
+    .update({ archived: isArchiving, archived_at: isArchiving ? new Date().toISOString() : null })
+    .eq('id', c.req.param('id'))
+    .select('*')
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  if (!data) return c.json({ error: 'Product not found' }, 404);
+  return c.json(rowToProduct(data));
+});
+
+app.delete('/api/products/:id', requireAdmin, async c => {
+  const db = getDb(c.env);
+  const { data, error } = await db.from('products').delete().eq('id', c.req.param('id')).select('id').maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return c.json({ error: 'Product not found' }, 404);
+  return c.json({ message: 'Product deleted', id: data.id });
+});
+
+// ---------------------------------------------------------------- categories
+
+function slugify(name: string): string {
+  return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+app.get('/api/categories', async c => {
+  const db = getDb(c.env);
+  const { data, error } = await db.from('categories').select('*');
+  if (error) throw new Error(error.message);
+  return c.json(buildCategoryTree(data ?? []));
+});
+
+app.post('/api/categories', requireAdmin, async c => {
+  const { name, parentId } = await c.req.json();
+  if (!name || !String(name).trim()) return c.json({ error: 'Category name is required' }, 400);
+
+  const db = getDb(c.env);
+  if (parentId) {
+    const { data: parent } = await db.from('categories').select('id, parent_id').eq('id', parentId).maybeSingle();
+    if (!parent) return c.json({ error: 'Parent category not found' }, 404);
+    if (parent.parent_id) return c.json({ error: 'Only one level of sub-categories is supported' }, 400);
+  }
+
+  const id = slugify(String(name));
+  if (!id) return c.json({ error: 'Category name must contain letters or numbers' }, 400);
+
+  const { data, error } = await db
+    .from('categories')
+    .insert({ id, name: String(name).trim(), parent_id: parentId ?? null })
+    .select('*')
+    .single();
+  if (error) {
+    if (error.code === '23505') return c.json({ error: 'A category with this name already exists' }, 409);
+    throw new Error(error.message);
+  }
+  return c.json(rowToCategory(data), 201);
+});
+
+app.put('/api/categories/:id', requireAdmin, async c => {
+  const { name, sort } = await c.req.json();
+  const updates: Record<string, unknown> = {};
+  if (name !== undefined) updates.name = String(name).trim();
+  if (sort !== undefined) updates.sort = Number(sort) || 0;
+  if (Object.keys(updates).length === 0) return c.json({ error: 'Nothing to update' }, 400);
+
+  const db = getDb(c.env);
+  const { data, error } = await db
+    .from('categories')
+    .update(updates)
+    .eq('id', c.req.param('id'))
+    .select('*')
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return c.json({ error: 'Category not found' }, 404);
+  return c.json(rowToCategory(data));
+});
+
+app.delete('/api/categories/:id', requireAdmin, async c => {
+  const db = getDb(c.env);
+  // Sub-categories are removed automatically (ON DELETE CASCADE); products keep
+  // their text value and simply show under "all" until reassigned.
+  const { data, error } = await db.from('categories').delete().eq('id', c.req.param('id')).select('id').maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return c.json({ error: 'Category not found' }, 404);
+  return c.json({ message: 'Category deleted', id: data.id });
+});
+
+
+export default app;
