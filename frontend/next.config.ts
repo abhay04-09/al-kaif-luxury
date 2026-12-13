@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import path from "path";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 /**
  * Headers every response carries.
@@ -79,4 +80,22 @@ const nextConfig: NextConfig = {
   }
 };
 
-export default nextConfig;
+// Sentry's build step uploads source maps so error reports point at the real
+// line of code. It reads SENTRY_ORG, SENTRY_PROJECT and SENTRY_AUTH_TOKEN from
+// the environment (set them in Vercel, never in the repo); without the token
+// the upload is skipped and the site still builds.
+export default withSentryConfig(nextConfig, {
+  silent: !process.env.CI,
+  widenClientFileUpload: true,
+  telemetry: false,
+  // Leave out the parts of the SDK this site does not use (performance
+  // tracing, session replay, debug logging), so customers' phones do not
+  // download them.
+  bundleSizeOptimizations: {
+    excludeTracing: true,
+    excludeDebugStatements: true,
+    excludeReplayIframe: true,
+    excludeReplayShadowDom: true,
+    excludeReplayWorker: true
+  }
+});

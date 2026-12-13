@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Cinzel, Cormorant_Garamond, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
+import { SiteAnalytics } from "@/components/analytics/site-analytics";
 import { SessionProvider } from "@/components/auth/session-provider";
 import { WhatsAppButton } from "@/components/layout/whatsapp-button";
 import { SmoothScrollProvider } from "@/components/motion/smooth-scroll-provider";
@@ -78,6 +79,7 @@ export default function RootLayout({
             <WhatsAppButton />
           </ThemeProvider>
         </SessionProvider>
+        <SiteAnalytics />
       </body>
     </html>
   );
