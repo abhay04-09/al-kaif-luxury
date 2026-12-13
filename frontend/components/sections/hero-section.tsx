@@ -23,19 +23,19 @@ const banners: {
     id: "earring-edit",
     image: "/banners/elegance-in-every-detail.webp",
     alt: "The Earring Edit — Elegance in every detail",
-    href: "/products?category=jewellery&subcategory=earrings"
+    href: "/category/earrings"
   },
   {
     id: "brass-elegance",
     image: "/banners/timeless-brass-elegance.webp",
     alt: "Timeless Brass Elegance — AL-KAIF artificial jewellery",
-    href: "/products?category=jewellery&subcategory=rings"
+    href: "/category/rings"
   },
   {
     id: "mangalsutra",
     image: "/banners/timeless-mangalsutra.webp",
     alt: "Timeless Mangalsutra — a symbol of love, a bond forever",
-    href: "/products?category=jewellery&subcategory=mangalsutra"
+    href: "/category/mangalsutra"
   }
 ];
 

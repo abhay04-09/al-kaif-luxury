@@ -81,7 +81,7 @@ export function HomeProductSections({ allProducts, categories, combos }: HomePro
       .map((child) => ({
         key: `${category.id}/${child.id}`,
         title: child.name,
-        href: `/products?category=${category.id}&subcategory=${child.id}`,
+        href: `/category/${child.id}`,
         products: available.filter(
           (product) => product.category === category.id && product.subcategory === child.id
         )

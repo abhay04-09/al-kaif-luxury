@@ -57,7 +57,7 @@ export function Navbar() {
     { text: "Welcome to AL-KAIF — shop the latest jewellery" },
     ...Object.entries(badges).map(([id, label]) => ({
       text: `${label === "B1G1 FREE" ? "Buy 1 Get 1 Free" : label} on ${categoryNames[id] ?? id}, Shop Now`,
-      href: `/products?category=jewellery&subcategory=${id}`
+      href: `/category/${id}`
     }))
   ];
 
@@ -204,7 +204,7 @@ export function Navbar() {
             }`}
           >
             {navigation.map((item) => {
-              const badge = badges[item.href.split("subcategory=")[1] ?? ""];
+              const badge = badges[item.href.split("/category/")[1] ?? ""];
               const hasSub = Boolean(item.subItems && item.subItems.length > 0);
 
               return (

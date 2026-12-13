@@ -1,5 +1,5 @@
 import "server-only";
-import { apiGet, type ApiCategory, type ApiCombo, type ApiProduct } from "@/lib/api";
+import { apiGet, type ApiCategory, type ApiCollection, type ApiCombo, type ApiProduct } from "@/lib/api";
 import { toCombo } from "@/lib/combos";
 import { slugify, slugsById } from "@/lib/slug";
 import { applyOffer, type OfferBand, type StoreOffer } from "@/lib/offers";
@@ -58,9 +58,10 @@ function normalize(product: ApiProduct, slug?: string): Product {
 
   return {
     id: product.id,
-    // The backend has no slug column, so one is derived from the name (and the
-    // id, where two pieces share a name) — see slugsById.
-    slug: slug ?? (slugify(product.name) || product.id),
+    // The address is stored with the product. Before migration 025 there was
+    // none, and it was derived from the name (see slugsById); that stays as the
+    // fallback, and the migration stored exactly those addresses.
+    slug: product.slug || slug || slugify(product.name) || product.id,
     name: product.name,
     category: product.category,
     collection: product.subtitle || product.category,
@@ -91,7 +92,9 @@ function normalize(product: ApiProduct, slug?: string): Product {
     colourHex: /^#[0-9a-f]{6}$/i.test(product.colourHex ?? "") ? product.colourHex! : null,
     isNewArrival: Boolean(product.isNewArrival),
     sizes: product.sizes ?? [],
-    sku: product.sku?.trim() || undefined
+    sku: product.sku?.trim() || undefined,
+    seoTitle: product.seoTitle?.trim() || null,
+    seoDescription: product.seoDescription?.trim() || null
   };
 }
 
@@ -120,8 +123,10 @@ async function fetchProducts(
   // was filtered out, so addresses are always worked out from the whole shop.
   // The request is the one every unfiltered page makes, so it is served from
   // the cache.
-  const whole = query ? ((await apiGet<ApiProduct[]>("/api/products")) ?? products) : products;
-  const slugs = slugsById(whole);
+  // Only needed while some piece has no stored address.
+  const slugs = products.every((product) => product.slug)
+    ? new Map<string, string>()
+    : slugsById(query ? ((await apiGet<ApiProduct[]>("/api/products")) ?? products) : products);
   const { offers, bands } = await getOfferRules();
   return products.map((product) =>
     applyOffer(normalize(product, slugs.get(product.id)), offers, bands)
@@ -165,6 +170,39 @@ export async function getStoreProductBySlug(slug: string): Promise<Product | und
   return products.find((product) => product.slug === slug);
 }
 
+/**
+ * Where an address that no longer names a piece now points: a piece whose
+ * address was changed in the panel keeps its old one as a redirect.
+ */
+export async function getSlugRedirect(slug: string): Promise<string | null> {
+  const found = await apiGet<{ redirectTo?: string; product?: ApiProduct }>(
+    `/api/products/by-slug/${encodeURIComponent(slug)}`,
+    300
+  );
+  return found?.redirectTo ?? null;
+}
+
+/** The pieces in one collection, in the order the shop set. */
+export async function getCollectionProducts(
+  id: string
+): Promise<{ collection: ApiCollection; products: Product[] } | null> {
+  const data = await apiGet<ApiCollection & { products: ApiProduct[] }>(
+    `/api/collections/${encodeURIComponent(id)}`
+  );
+  if (!data) return null;
+  const { products, ...collection } = data;
+  const { offers, bands } = await getOfferRules();
+  return {
+    collection,
+    products: products.map((product) => applyOffer(normalize(product), offers, bands))
+  };
+}
+
+/** The collections on the website, in the shop's order. */
+export async function getStoreCollections(): Promise<ApiCollection[]> {
+  return (await apiGet<ApiCollection[]>("/api/collections")) ?? [];
+}
+
 export async function getStoreProductById(id: string): Promise<Product | undefined> {
   const product = await apiGet<ApiProduct>(`/api/products/${id}`);
   if (!product) return undefined;
@@ -181,48 +219,4 @@ export async function getStoreCategories(): Promise<ApiCategory[]> {
 export async function getStoreCombos(): Promise<Combo[]> {
   const combos = await apiGet<ApiCombo[]>("/api/combos", 30);
   return (combos ?? []).map(toCombo);
-}
-
-export type StoreReview = {
-  id: string;
-  authorName: string;
-  rating: number;
-  body: string;
-  pinned: boolean;
-  verifiedPurchase: boolean;
-  createdAt: string;
-};
-
-export type StoreReviewSummary = {
-  count: number;
-  average: number;
-  breakdown: { stars: number; count: number }[];
-};
-
-/** The cache tag on one piece's reviews, cleared when a review is posted. */
-export function reviewsTag(productId: string): string {
-  return `reviews:${productId}`;
-}
-
-/**
- * What clients have said about a piece.
- *
- * Read on every product page, so a short cache: a review posted a minute ago
- * appearing a minute late is fine, and asking the API on every visit is not.
- * An unreachable API leaves the section empty rather than failing the page.
- */
-export async function getProductReviews(
-  productId: string
-): Promise<{ reviews: StoreReview[]; summary: StoreReviewSummary }> {
-  const data = await apiGet<{ reviews: StoreReview[]; summary: StoreReviewSummary }>(
-    `/api/products/${encodeURIComponent(productId)}/reviews`,
-    30,
-    [reviewsTag(productId)]
-  );
-  return (
-    data ?? {
-      reviews: [],
-      summary: { count: 0, average: 0, breakdown: [] }
-    }
-  );
 }

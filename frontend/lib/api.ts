@@ -8,6 +8,8 @@ export const API_BASE =
 /** Raw product shape returned by the backend. */
 export type ApiProduct = {
   id: string;
+  /** The stored web address. Missing only before migration 025. */
+  slug?: string | null;
   name: string;
   subtitle: string;
   category: string;
@@ -53,6 +55,20 @@ export type ApiCategory = {
   name: string;
   parentId?: string | null;
   children?: ApiCategory[];
+  description?: string | null;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+};
+
+/** A collection the shop set up in the admin panel. */
+export type ApiCollection = {
+  id: string;
+  name: string;
+  description: string | null;
+  image: string | null;
+  seoTitle: string | null;
+  seoDescription: string | null;
+  productCount: number;
 };
 
 /**

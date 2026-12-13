@@ -1,3 +1,4 @@
+import { statusLabel } from "@/lib/order-status";
 import Image from "next/image";
 import Link from "next/link";
 import { formatAddress } from "@/lib/address";
@@ -97,7 +98,7 @@ function OrderCard({ order, isAdmin }: { order: Order; isAdmin: boolean }) {
                 order.orderStatus
               )}`}
             >
-              {order.orderStatus}
+              {statusLabel(order.orderStatus)}
             </span>
           </div>
         </header>

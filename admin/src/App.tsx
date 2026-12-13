@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Toaster } from 'react-hot-toast';
-import { Shield, LayoutDashboard, Package, ShoppingBag, Mail, LogOut, Loader2, FolderTree, Archive, Users, SlidersHorizontal, Star, Layers, IndianRupee, Percent } from 'lucide-react';
+import { Shield, LayoutDashboard, Package, ShoppingBag, Mail, LogOut, Loader2, FolderTree, Archive, Users, SlidersHorizontal, Star, Layers, IndianRupee, Percent, LayoutGrid, Store, TicketPercent } from 'lucide-react';
 import { apiJson, getToken, setToken, SESSION_EXPIRED_EVENT } from './api';
 import { User } from './types';
 import { LoginPage } from './pages/Login';
@@ -15,20 +15,26 @@ import { ReviewsPage } from './pages/Reviews';
 import { CombosPage } from './pages/Combos';
 import { PricingPage } from './pages/Pricing';
 import { OffersPage } from './pages/Offers';
+import { CollectionsPage } from './pages/Collections';
+import { MarketplaceOrdersPage } from './pages/MarketplaceOrders';
+import { CouponsPage } from './pages/Coupons';
 import { GuidePanel } from './components/GuidePanel';
 import { GUIDES } from './guides';
 
-type Tab = 'dashboard' | 'products' | 'archived' | 'categories' | 'orders' | 'pricing' | 'offers' | 'combos' | 'customers' | 'reviews' | 'subscribers' | 'settings';
+type Tab = 'dashboard' | 'products' | 'archived' | 'categories' | 'collections' | 'marketplace' | 'coupons' | 'orders' | 'pricing' | 'offers' | 'combos' | 'customers' | 'reviews' | 'subscribers' | 'settings';
 
 const NAV: { id: Tab; label: string; icon: React.FC<any> }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'products', label: 'Products', icon: Package },
   { id: 'archived', label: 'Archived', icon: Archive },
   { id: 'categories', label: 'Categories', icon: FolderTree },
+  { id: 'collections', label: 'Collections', icon: LayoutGrid },
   { id: 'pricing', label: 'Bulk Pricing', icon: IndianRupee },
   { id: 'offers', label: 'Offers', icon: Percent },
   { id: 'combos', label: 'Combo Offers', icon: Layers },
+  { id: 'coupons', label: 'Coupons', icon: TicketPercent },
   { id: 'orders', label: 'Orders', icon: ShoppingBag },
+  { id: 'marketplace', label: 'Marketplace Orders', icon: Store },
   { id: 'customers', label: 'Customers', icon: Users },
   { id: 'reviews', label: 'Reviews', icon: Star },
   { id: 'subscribers', label: 'Subscribers', icon: Mail },
@@ -46,6 +52,8 @@ export const App: React.FC = () => {
   const [tab, setTab] = useState<Tab>(() =>
     new URLSearchParams(window.location.search).get('edit') ? 'products' : 'dashboard'
   );
+  // "New product here" on the Collections page opens the product form in that collection.
+  const [newInCollection, setNewInCollection] = useState<string | null>(null);
   const [signedOutNotice, setSignedOutNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -162,13 +170,18 @@ export const App: React.FC = () => {
         {tab === 'products' && <ProductsPage
             key="live"
             openId={editRequest}
+            newInCollection={newInCollection}
             onOpened={() => {
               setEditRequest(null);
+              setNewInCollection(null);
               window.history.replaceState(null, '', window.location.pathname);
             }}
           />}
         {tab === 'archived' && <ProductsPage key="archived" archived />}
         {tab === 'categories' && <CategoriesPage />}
+        {tab === 'collections' && <CollectionsPage onNewProduct={id => { setNewInCollection(id); setTab('products'); }} />}
+        {tab === 'marketplace' && <MarketplaceOrdersPage />}
+        {tab === 'coupons' && <CouponsPage />}
         {tab === 'pricing' && <PricingPage />}
         {tab === 'offers' && <OffersPage />}
         {tab === 'combos' && <CombosPage />}

@@ -8,13 +8,17 @@ import { catalogueChanged } from './lib/catalogue-snapshot';
 import authRoutes from './routes/auth';
 import catalogRoutes from './routes/catalog';
 import storeSettingsRoutes from './routes/store-settings';
-import reviewsRoutes from './routes/reviews';
 import combosRoutes from './routes/combos';
 import ordersRoutes from './routes/orders';
 import paymentsRoutes from './routes/payments';
 import miscRoutes from './routes/misc';
 import imagesRoutes from './routes/images';
 import setupRoutes from './routes/setup';
+import collectionsRoutes from './routes/collections';
+import importRoutes from './routes/import';
+import marketplaceRoutes from './routes/marketplace';
+import couponsRoutes from './routes/coupons';
+import storeReviewsRoutes from './routes/store-reviews';
 
 const app = new Hono<AppEnv>();
 
@@ -66,6 +70,10 @@ const LEAVES_CATALOGUE = [
   '/api/uploads',
   '/api/images/',
   '/api/users/',
+  '/api/cart/',
+  '/api/store-reviews',
+  '/api/admin/store-reviews',
+  '/api/admin/coupons',
 ];
 
 app.use('*', async (c, next) => {
@@ -107,12 +115,16 @@ app.get('/api/health', c =>
 app.route('/', authRoutes);
 app.route('/', catalogRoutes);
 app.route('/', storeSettingsRoutes);
-app.route('/', reviewsRoutes);
 app.route('/', combosRoutes);
 app.route('/', ordersRoutes);
 app.route('/', paymentsRoutes);
 app.route('/', miscRoutes);
 app.route('/', imagesRoutes);
 app.route('/', setupRoutes);
+app.route('/', collectionsRoutes);
+app.route('/', importRoutes);
+app.route('/', marketplaceRoutes);
+app.route('/', couponsRoutes);
+app.route('/', storeReviewsRoutes);
 
 export default app;

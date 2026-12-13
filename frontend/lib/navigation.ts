@@ -7,11 +7,11 @@ export interface NavItem {
 // The header offers the collection's categories directly. Orders are reached
 // from the profile page rather than the header.
 export const primaryNavigation: NavItem[] = [
-  { label: "Necklace Sets", href: "/products?category=jewellery&subcategory=necklaces" },
-  { label: "Earrings", href: "/products?category=jewellery&subcategory=earrings" },
-  { label: "Bangles", href: "/products?category=jewellery&subcategory=bangles" },
-  { label: "Bracelets", href: "/products?category=jewellery&subcategory=bracelets" },
-  { label: "Chokers", href: "/products?category=jewellery&subcategory=choker-set" },
+  { label: "Necklace Sets", href: "/category/necklaces" },
+  { label: "Earrings", href: "/category/earrings" },
+  { label: "Bangles", href: "/category/bangles" },
+  { label: "Bracelets", href: "/category/bracelets" },
+  { label: "Chokers", href: "/category/choker-set" },
   { label: "Combo Sets", href: "/products?collection=sets" },
   { label: "Combo Offers", href: "/combos" }
 ];

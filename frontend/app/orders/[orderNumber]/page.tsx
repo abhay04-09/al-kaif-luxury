@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { JOURNEY, normaliseStatus, statusLabel } from "@/lib/order-status";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -55,25 +56,7 @@ type Order = {
 
 const inr = (value: number) => `₹${(value ?? 0).toLocaleString("en-IN")}`;
 
-const JOURNEY = [
-  "Placed",
-  "Accepted",
-  "In Process",
-  "Shipped",
-  "Out for Delivery",
-  "Delivered"
-];
-
-// Names orders carried before the statuses were renamed. Read as their nearest
-// new step, so an older order never shows an empty progress track.
-const RENAMED: Record<string, string> = {
-  "in artisan crafting": "In Process",
-  "quality assured": "In Process",
-  "shipped via express": "Shipped"
-};
-
-const currentStep = (status: string) =>
-  RENAMED[(status ?? "").toLowerCase()] ?? status;
+const currentStep = (status: string) => normaliseStatus(status);
 
 function tone(status: string) {
   const s = (status ?? "").toLowerCase();
@@ -174,7 +157,7 @@ export default async function OrderPage({
           <span
             className={`border px-3 py-1.5 text-[0.6rem] uppercase tracking-luxury ${tone(order.orderStatus)}`}
           >
-            {order.orderStatus}
+            {statusLabel(order.orderStatus)}
           </span>
           <span
             className={`border px-3 py-1.5 text-[0.6rem] uppercase tracking-luxury ${tone(order.paymentStatus)}`}
@@ -227,7 +210,7 @@ export default async function OrderPage({
               <Package aria-hidden="true" className="h-4 w-4 text-gold" strokeWidth={1.5} />
               Progress
             </h2>
-            <ol className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+            <ol className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
               {JOURNEY.map((step, index) => {
                 const done = stepIndex >= index;
                 return (
@@ -241,7 +224,7 @@ export default async function OrderPage({
                         done ? "text-gold-light" : "text-mist"
                       }`}
                     >
-                      {step}
+                      {statusLabel(step)}
                     </p>
                   </li>
                 );

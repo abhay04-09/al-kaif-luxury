@@ -1,4 +1,4 @@
-﻿import { notFound } from "next/navigation";
+﻿import { notFound, permanentRedirect } from "next/navigation";
 import { Footer } from "@/components/layout/footer";
 import { Navbar } from "@/components/layout/navbar";
 import { ProductColourSwitch } from "@/components/products/product-colour-switch";
@@ -8,14 +8,13 @@ import type { Metadata } from "next";
 import { JsonLd } from "@/components/seo/json-ld";
 import type { ApiCategory } from "@/lib/api";
 import {
-  getProductReviews,
+  getSlugRedirect,
   getStoreCategories,
   getStoreProductBySlug,
   getStoreProducts
 } from "@/lib/product-service";
 import { absoluteUrl, displayName, metaDescription, SITE_NAME } from "@/lib/site";
 import type { Product } from "@/types/product";
-import { ProductReviews } from "@/components/products/product-reviews";
 
 type ProductDetailPageProps = {
   params: Promise<{
@@ -29,8 +28,7 @@ type ProductDetailPageProps = {
 // added in the admin panel still has a page as soon as someone opens it.
 //
 // That only works because the page is the same for everyone: who is signed in
-// (the review form, the admin's edit link) is worked out in the browser by
-// those components themselves, never here.
+// (the admin's edit link) is worked out in the browser, never here.
 export const revalidate = 60;
 
 export async function generateStaticParams(): Promise<{ slug: string }[]> {
@@ -39,6 +37,7 @@ export async function generateStaticParams(): Promise<{ slug: string }[]> {
 
 /** The words a search result and a shared link show for this piece. */
 function describe(product: Product): string {
+  if (product.seoDescription) return metaDescription(product.seoDescription);
   if (product.description.trim()) return metaDescription(product.description);
   const kind = product.subcategory ? ` ${product.subcategory.replace(/-/g, " ")}` : "";
   return metaDescription(`${displayName(product.name)} —${kind} by ${SITE_NAME}. Shop online with delivery across India.`);
@@ -50,7 +49,7 @@ export async function generateMetadata({ params }: ProductDetailPageProps): Prom
   if (!product) return { title: `Not found | ${SITE_NAME}`, robots: { index: false } };
 
   const name = displayName(product.name);
-  const title = `${name} | ${SITE_NAME}`;
+  const title = product.seoTitle || `${name} | ${SITE_NAME}`;
   const description = describe(product);
   const images = [product.image, ...product.gallery].filter(Boolean).slice(0, 4);
   const path = `/products/${product.slug}`;
@@ -70,11 +69,7 @@ export async function generateMetadata({ params }: ProductDetailPageProps): Prom
 }
 
 /** Product and breadcrumb structured data, built only from what the shop entered. */
-function productJsonLd(
-  product: Product,
-  summary: { count: number; average: number },
-  categories: ApiCategory[]
-) {
+function productJsonLd(product: Product, categories: ApiCategory[]) {
   const url = absoluteUrl(`/products/${product.slug}`);
   const group = categories.find((item) => item.id === product.category);
   const child = group?.children?.find((item) => item.id === product.subcategory);
@@ -102,30 +97,18 @@ function productJsonLd(
   if (product.sku) productData.sku = product.sku;
   if (product.colourName) productData.color = product.colourName;
   if (child?.name ?? group?.name) productData.category = child?.name ?? group?.name;
-  // Only real reviews are counted; a piece with none carries no rating at all.
-  if (summary.count > 0) {
-    productData.aggregateRating = {
-      "@type": "AggregateRating",
-      ratingValue: Number(summary.average.toFixed(1)),
-      reviewCount: summary.count,
-      bestRating: 5,
-      worstRating: 1
-    };
-  }
 
   const crumbs = [{ name: "Home", url: absoluteUrl("/") }];
   if (group) {
     crumbs.push({
       name: group.name,
-      url: absoluteUrl(`/products?category=${encodeURIComponent(group.id)}`)
+      url: absoluteUrl(`/category/${encodeURIComponent(group.id)}`)
     });
   }
   if (group && child) {
     crumbs.push({
       name: child.name,
-      url: absoluteUrl(
-        `/products?category=${encodeURIComponent(group.id)}&subcategory=${encodeURIComponent(child.id)}`
-      )
+      url: absoluteUrl(`/category/${encodeURIComponent(child.id)}`)
     });
   }
   crumbs.push({ name: displayName(product.name), url });
@@ -149,14 +132,14 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
   const product = await getStoreProductBySlug(slug);
 
   if (!product) {
+    // An address changed in the panel, or a piece shared before addresses
+    // were stored, is sent on to where the piece is now.
+    const moved = await getSlugRedirect(slug);
+    if (moved && moved !== slug) permanentRedirect(`/products/${moved}`);
     notFound();
   }
 
-  const [catalogue, { reviews, summary }, categories] = await Promise.all([
-    getStoreProducts(),
-    getProductReviews(product.id),
-    getStoreCategories()
-  ]);
+  const [catalogue, categories] = await Promise.all([getStoreProducts(), getStoreCategories()]);
 
   // The same design in its other colours: pieces that share this one's colour
   // group, and are the same kind of piece. The kind is checked because a group
@@ -203,7 +186,7 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
 
   return (
     <>
-      <JsonLd data={productJsonLd(product, summary, categories)} />
+      <JsonLd data={productJsonLd(product, categories)} />
       <ScrollToTopOnOpen />
       <Navbar />
       {product.offer ? (
@@ -225,12 +208,6 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
         <ProductColourSwitch
           initialId={product.id}
           options={colours}
-        />
-        <ProductReviews
-          productId={product.id}
-          productSlug={product.slug}
-          reviews={reviews}
-          summary={summary}
         />
 
         <ProductRail products={similarProducts} title="You may also like" />

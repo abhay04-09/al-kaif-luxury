@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Loader2, Pin, PinOff, Eye, EyeOff, Trash2, Search, Star, BadgeCheck } from 'lucide-react';
+import { Loader2, Pin, PinOff, Trash2, Search, Star, Check, Ban, ExternalLink } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { apiJson } from '../api';
-import { Review } from '../types';
+import { StoreReview } from '../types';
+
+const SITE = 'https://www.alkaif.in';
 
 /** "14 October 2026, 4:56 pm" — what the shop asked to see beside each review. */
 const when = (iso: string) => {
@@ -27,56 +29,64 @@ const Stars: React.FC<{ rating: number }> = ({ rating }) => (
   </span>
 );
 
+type View = 'pending' | 'approved' | 'rejected' | 'all';
+const STATUS_TONE: Record<StoreReview['status'], string> = {
+  pending: 'text-amber-800 border-amber-500/30 bg-amber-50',
+  approved: 'text-emerald-800 border-emerald-500/30 bg-emerald-50',
+  rejected: 'text-red-800 border-red-500/30 bg-red-50',
+};
+
 /**
- * Everything clients have written, and what the shop can do about it.
- *
- * A review appears on the website the moment it is written, so this page is
- * where it is taken down again: hidden if it may be wanted later, deleted if
- * it never should have been there, pinned if it deserves to be read first.
+ * The shop's reviews page (alkaif.in/reviews). A new review is seen only by
+ * its writer and here until it is approved; then everyone sees it.
  */
 export const ReviewsPage: React.FC = () => {
-  const [reviews, setReviews] = useState<Review[]>([]);
+  const [reviews, setReviews] = useState<StoreReview[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [view, setView] = useState<'all' | 'shown' | 'hidden'>('all');
+  const [view, setView] = useState<View>('pending');
   const [busy, setBusy] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<string | null>(null);
 
   const load = async () => {
     try {
-      setReviews(await apiJson<Review[]>('/api/reviews'));
+      setReviews(await apiJson<StoreReview[]>('/api/admin/store-reviews'));
     } catch (err: any) {
       toast.error(err?.message || 'Could not load the reviews');
     } finally {
       setLoading(false);
     }
   };
-
   useEffect(() => { load(); }, []);
+
+  const counts = useMemo(() => {
+    const c = { pending: 0, approved: 0, rejected: 0, all: reviews.length };
+    for (const r of reviews) c[r.status]++;
+    return c;
+  }, [reviews]);
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
     return reviews.filter(r => {
-      if (view === 'shown' && r.hidden) return false;
-      if (view === 'hidden' && !r.hidden) return false;
-      if (!q) return true;
-      return `${r.productName} ${r.authorName} ${r.body}`.toLowerCase().includes(q);
+      if (view !== 'all' && r.status !== view) return false;
+      return !q || `${r.authorName} ${r.title ?? ''} ${r.body}`.toLowerCase().includes(q);
     });
   }, [reviews, search, view]);
 
   const average = useMemo(() => {
-    const shown = reviews.filter(r => !r.hidden);
+    const shown = reviews.filter(r => r.status === 'approved');
     if (!shown.length) return null;
     return Math.round((shown.reduce((n, r) => n + r.rating, 0) / shown.length) * 10) / 10;
   }, [reviews]);
 
-  const patch = async (review: Review, body: Partial<Review>, done: string) => {
+  const patch = async (review: StoreReview, body: Partial<StoreReview>, done: string) => {
     setBusy(review.id);
     try {
-      const saved = await apiJson<Review>(`/api/reviews/${review.id}`, {
+      const saved = await apiJson<StoreReview>(`/api/admin/store-reviews/${review.id}`, {
         method: 'PUT',
         body: JSON.stringify(body),
       });
-      setReviews(prev => prev.map(r => (r.id === review.id ? { ...r, ...saved } : r)));
+      setReviews(prev => prev.map(r => (r.id === review.id ? { ...r, ...saved, photos: r.photos } : r)));
       toast.success(done);
     } catch (err: any) {
       toast.error(err?.message || 'Could not save');
@@ -85,12 +95,11 @@ export const ReviewsPage: React.FC = () => {
     }
   };
 
-  const remove = async (review: Review) => {
-    // Deleting is the one thing here that cannot be undone.
-    if (!window.confirm(`Delete ${review.authorName}'s review of ${review.productName}? This cannot be undone.`)) return;
+  const remove = async (review: StoreReview) => {
+    if (!window.confirm(`Delete ${review.authorName}'s review and its photos? This cannot be undone.`)) return;
     setBusy(review.id);
     try {
-      await apiJson(`/api/reviews/${review.id}`, { method: 'DELETE' });
+      await apiJson(`/api/store-reviews/${review.id}`, { method: 'DELETE' });
       setReviews(prev => prev.filter(r => r.id !== review.id));
       toast.success('Review deleted');
     } catch (err: any) {
@@ -109,29 +118,34 @@ export const ReviewsPage: React.FC = () => {
     );
   }
 
+  const button = 'p-2 border border-[#EAE5D9] rounded-xs disabled:opacity-40 transition-colors duration-150';
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-serif text-2xl text-gold-gradient uppercase">Reviews</h1>
           <p className="text-[11px] text-[#6B7280] mt-1">
-            {reviews.length} in all
-            {average !== null && ` · ${average} stars on average across what is showing`}
-            {' · '}reviews appear on the website as soon as they are written.
+            {counts.approved} live
+            {average !== null && ` · ${average} stars on average`}
+            {' · '}new reviews wait here until you approve them ·{' '}
+            <a href={`${SITE}/reviews`} target="_blank" rel="noreferrer" className="text-[#996515] hover:underline inline-flex items-center gap-1">
+              alkaif.in/reviews <ExternalLink className="w-3 h-3" />
+            </a>
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-[#B8860B] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder="Search piece, client or words"
-              className="bg-[#FBF9F5] border border-[#EAE5D9] text-[#18181B] text-xs p-2.5 pl-9 rounded-xs w-64 focus:border-[#B8860B] focus:outline-none"
+              placeholder="Search name or words"
+              className="bg-[#FBF9F5] border border-[#EAE5D9] text-[#18181B] text-xs p-2.5 pl-9 rounded-xs w-56 focus:border-[#B8860B] focus:outline-none"
             />
           </div>
-          {(['all', 'shown', 'hidden'] as const).map(tab => (
+          {(['pending', 'approved', 'rejected', 'all'] as const).map(tab => (
             <button
               key={tab}
               onClick={() => setView(tab)}
@@ -141,7 +155,7 @@ export const ReviewsPage: React.FC = () => {
                   : 'border-[#EAE5D9] text-[#6B7280] hover:border-[#B8860B]/50'
               }`}
             >
-              {tab}
+              {tab} ({counts[tab]})
             </button>
           ))}
         </div>
@@ -149,80 +163,81 @@ export const ReviewsPage: React.FC = () => {
 
       {visible.length === 0 ? (
         <div className="p-10 text-center border border-[#EAE5D9] rounded-xs text-[#6B7280] text-sm">
-          {reviews.length === 0 ? 'No client has written a review yet.' : 'Nothing matches that.'}
+          {reviews.length === 0 ? 'No customer has written a review yet.' : view === 'pending' ? 'Nothing waiting for approval.' : 'Nothing matches that.'}
         </div>
       ) : (
         <div className="space-y-3">
           {visible.map(review => (
-            <div
-              key={review.id}
-              className={`p-4 bg-white border rounded-xs ${
-                review.hidden ? 'border-[#EAE5D9] opacity-60' : 'border-[#EAE5D9]'
-              }`}
-            >
+            <div key={review.id} className="p-4 bg-white border border-[#EAE5D9] rounded-xs">
               <div className="flex items-start gap-3">
-                {review.productImage && (
-                  <img
-                    src={review.productImage}
-                    alt={review.productName}
-                    className="w-12 h-12 object-cover rounded-xs border border-[#EAE5D9] shrink-0"
-                  />
-                )}
-
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <Stars rating={review.rating} />
                     <span className="text-[#18181B] text-sm font-medium">{review.authorName}</span>
-                    {review.verifiedPurchase && (
-                      <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider text-[#996515]">
-                        <BadgeCheck className="w-3 h-3" /> Verified buyer
-                      </span>
-                    )}
+                    <span className={`text-[10px] uppercase tracking-wider px-1.5 py-0.5 border rounded-xs ${STATUS_TONE[review.status]}`}>
+                      {review.status === 'pending' ? 'Waiting' : review.status}
+                    </span>
                     {review.pinned && (
                       <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider text-[#B8860B]">
                         <Pin className="w-3 h-3" /> Pinned
                       </span>
                     )}
-                    {review.hidden && (
-                      <span className="text-[10px] uppercase tracking-wider text-[#6B7280]">Hidden</span>
-                    )}
                   </div>
-
-                  <p className="text-[11px] text-[#6B7280] mt-0.5">
-                    {review.productName} · {when(review.createdAt)}
-                  </p>
-
-                  {review.body && (
-                    <p className="mt-2 text-sm text-[#18181B] whitespace-pre-line">{review.body}</p>
+                  <p className="text-[11px] text-[#6B7280] mt-0.5">{when(review.createdAt)}</p>
+                  {review.title && <p className="mt-2 text-sm font-medium text-[#18181B]">{review.title}</p>}
+                  <p className="mt-1 text-sm text-[#18181B] whitespace-pre-line">{review.body}</p>
+                  {review.photos.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {review.photos.map(p => (
+                        <button key={p.url} onClick={() => setPhoto(p.url)} className="block">
+                          <img
+                            src={p.url.replace('/image/upload/', '/image/upload/c_fill,w_160,h_160,q_auto,f_auto/')}
+                            alt=""
+                            loading="lazy"
+                            className="w-20 h-20 object-cover rounded-xs border border-[#EAE5D9] hover:border-[#B8860B]"
+                          />
+                        </button>
+                      ))}
+                    </div>
                   )}
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    disabled={busy === review.id}
-                    onClick={() => patch(review, { pinned: !review.pinned },
-                      review.pinned ? 'Unpinned' : 'Pinned to the top of that piece')}
-                    title={review.pinned ? 'Stop showing this first' : 'Show this first on the product page'}
-                    className="p-2 border border-[#EAE5D9] rounded-xs text-[#996515] hover:border-[#B8860B] disabled:opacity-40"
-                  >
-                    {review.pinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
-                  </button>
-
-                  <button
-                    disabled={busy === review.id}
-                    onClick={() => patch(review, { hidden: !review.hidden },
-                      review.hidden ? 'Showing on the website again' : 'Hidden from the website')}
-                    title={review.hidden ? 'Show on the website again' : 'Hide from the website, keep it here'}
-                    className="p-2 border border-[#EAE5D9] rounded-xs text-[#996515] hover:border-[#B8860B] disabled:opacity-40"
-                  >
-                    {review.hidden ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                  </button>
-
+                  {review.status !== 'approved' && (
+                    <button
+                      disabled={busy === review.id}
+                      onClick={() => patch(review, { status: 'approved' }, 'Approved — now live on the website')}
+                      title="Approve: show on the website"
+                      className={`${button} text-emerald-700 hover:border-emerald-500`}
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  {review.status !== 'rejected' && (
+                    <button
+                      disabled={busy === review.id}
+                      onClick={() => patch(review, { status: 'rejected' }, review.status === 'approved' ? 'Taken off the website' : 'Rejected')}
+                      title={review.status === 'approved' ? 'Take off the website' : 'Reject'}
+                      className={`${button} text-[#996515] hover:border-[#B8860B]`}
+                    >
+                      <Ban className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  {review.status === 'approved' && (
+                    <button
+                      disabled={busy === review.id}
+                      onClick={() => patch(review, { pinned: !review.pinned }, review.pinned ? 'Unpinned' : 'Pinned to the top')}
+                      title={review.pinned ? 'Stop showing this first' : 'Show this first'}
+                      className={`${button} text-[#996515] hover:border-[#B8860B]`}
+                    >
+                      {review.pinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
+                    </button>
+                  )}
                   <button
                     disabled={busy === review.id}
                     onClick={() => remove(review)}
-                    title="Delete permanently"
-                    className="p-2 border border-[#EAE5D9] rounded-xs text-red-700 hover:border-red-500 disabled:opacity-40"
+                    title="Delete permanently, with its photos"
+                    className={`${button} text-red-700 hover:border-red-500`}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -231,6 +246,12 @@ export const ReviewsPage: React.FC = () => {
             </div>
           ))}
         </div>
+      )}
+
+      {photo && (
+        <button onClick={() => setPhoto(null)} className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-6" aria-label="Close photo">
+          <img src={photo} alt="" className="max-w-full max-h-full rounded-xs" />
+        </button>
       )}
     </div>
   );
