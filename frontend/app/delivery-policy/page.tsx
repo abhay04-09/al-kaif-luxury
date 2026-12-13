@@ -1,131 +1,113 @@
-import { Navbar } from "@/components/layout/navbar";
-import { Footer } from "@/components/layout/footer";
-import { Truck, Mail, Phone, Clock, PackageCheck } from "lucide-react";
+import Link from "next/link";
+import { LegalPage, List, Section, Table } from "@/components/legal/legal-page";
+import { legal } from "@/lib/legal";
 
 export const metadata = {
   alternates: { canonical: "/delivery-policy" },
-  title: "Shipping & Delivery Policy | AL-KAIF Artificial Jewellery & Perfumes",
+  title: "Delivery Policy | AL-KAIF Artificial Jewellery & Perfumes",
   description:
-    "Official Shipping and Delivery Policy for AL-KAIF. Details regarding order processing, transit times, liquid fragrance transport, and tracking."
+    "How AL-KAIF ships across India: dispatch and delivery times, shipping charges, Cash on Delivery, tracking, delivery attempts and damaged parcels."
 };
+
+const link = "text-gold-light underline-offset-4 hover:underline";
 
 export default function DeliveryPolicyPage() {
   return (
-    <>
-      <Navbar />
-      <main className="mx-auto min-h-screen max-w-5xl px-5 pb-24 pt-16 sm:px-8 lg:px-10">
-        <div className="border-b border-white/10 pb-10">
-          <p className="text-[0.7rem] uppercase tracking-luxury text-gold-light">
-            Shipping & Fulfillment
-          </p>
-          <h1 className="mt-4 font-serif text-4xl text-porcelain sm:text-5xl lg:text-6xl">
-            Shipping & Delivery Policy
-          </h1>
-          <p className="mt-6 max-w-3xl text-base leading-8 text-porcelain/75">
-            We strive to deliver your AL-KAIF Artificial Jewellery and Perfumes as quickly and safely as possible through our trusted courier network.
-          </p>
-          <p className="mt-3 text-xs tracking-wider text-porcelain/50">
-            Last Updated: August 2026
-          </p>
-        </div>
+    <LegalPage
+      eyebrow="Legal"
+      title="Delivery Policy"
+      summary={`AL-KAIF ships across India. Orders are dispatched within ${legal.dispatchDays} business days and usually arrive within ${legal.deliveryDays} business days.`}
+    >
+      <Section title="1. Timelines">
+        <Table
+          head={["Step", "Time"]}
+          rows={[
+            [
+              "Order processing and dispatch",
+              `${legal.dispatchDays} business days (not Sundays or national holidays)`
+            ],
+            ["Metro cities", "3–4 business days after dispatch"],
+            ["Rest of India", "4–7 business days after dispatch"],
+            ["Remote areas, North-East, J&K, islands", "Up to 10 business days"],
+            ["Perfume orders", "May take 1–2 extra days, as liquids travel by surface courier"]
+          ]}
+        />
+        <p>
+          These are estimates. Festivals, weather, strikes or courier delays can add
+          time.
+        </p>
+      </Section>
 
-        <div className="mt-12 space-y-12 text-porcelain/80">
-          <div className="grid gap-6 sm:grid-cols-3">
-            <div className="border border-white/10 bg-onyx/40 p-6">
-              <Clock className="h-6 w-6 text-gold-light" />
-              <h3 className="mt-4 font-serif text-lg text-porcelain">1-2 Days Dispatch</h3>
-              <p className="mt-2 text-xs leading-6 text-porcelain/65">
-                Quick verification and dispatch excluding Sundays & national holidays.
-              </p>
-            </div>
-            <div className="border border-white/10 bg-onyx/40 p-6">
-              <Truck className="h-6 w-6 text-gold-light" />
-              <h3 className="mt-4 font-serif text-lg text-porcelain">3-7 Days Delivery</h3>
-              <p className="mt-2 text-xs leading-6 text-porcelain/65">
-                Standard delivery across India with 3-4 day metro delivery.
-              </p>
-            </div>
-            <div className="border border-white/10 bg-onyx/40 p-6">
-              <PackageCheck className="h-6 w-6 text-gold-light" />
-              <h3 className="mt-4 font-serif text-lg text-porcelain">Live Tracking</h3>
-              <p className="mt-2 text-xs leading-6 text-porcelain/65">
-                Instant AWB tracking number and link via SMS / Email upon pickup.
-              </p>
-            </div>
-          </div>
+      <Section title="2. Shipping charges">
+        <List
+          items={[
+            `Orders above ₹${legal.freeShippingAboveINR}: free shipping`,
+            `Orders below ₹${legal.freeShippingAboveINR}: a shipping fee based on your delivery address`,
+            "Cash on Delivery: available. Any Cash on Delivery charge is shown at checkout."
+          ]}
+        />
+        <p>The final charge is always shown at checkout before you pay.</p>
+      </Section>
 
-          <section className="space-y-4 border-t border-white/10 pt-8">
-            <h2 className="font-serif text-2xl text-porcelain flex items-center gap-3">
-              <span className="text-gold-light text-sm font-sans tracking-luxury">01.</span>
-              Order Processing
-            </h2>
-            <p className="text-sm leading-8 text-porcelain/70">
-              Orders are verified and dispatched within 1 to 2 business days (excluding Sundays and national holidays).
-            </p>
-          </section>
+      <Section title="3. Tracking">
+        <p>
+          When the courier picks up your parcel, we send the tracking number (AWB) and
+          link by SMS, email or WhatsApp. You can also check it in{" "}
+          <Link className={link} href="/orders">
+            My Orders
+          </Link>
+          .
+        </p>
+      </Section>
 
-          <section className="space-y-4 border-t border-white/10 pt-8">
-            <h2 className="font-serif text-2xl text-porcelain flex items-center gap-3">
-              <span className="text-gold-light text-sm font-sans tracking-luxury">02.</span>
-              Delivery Timelines
-            </h2>
-            <p className="text-sm leading-8 text-porcelain/70">
-              Standard transit times range from 3 to 7 business days depending on the destination pincode. Metro cities typically receive deliveries within 3 to 4 days.
-            </p>
-          </section>
+      <Section title="4. Delivery attempts">
+        <List
+          items={[
+            "The courier makes up to 3 attempts. Please keep your phone reachable.",
+            "If delivery fails because of a wrong address, an unreachable phone or a refused parcel, the order returns to us. For prepaid orders, we refund the product value minus the two-way shipping cost. Repeated COD refusals may lead to COD being disabled for that number."
+          ]}
+        />
+      </Section>
 
-          <section className="space-y-4 border-t border-white/10 pt-8">
-            <h2 className="font-serif text-2xl text-porcelain flex items-center gap-3">
-              <span className="text-gold-light text-sm font-sans tracking-luxury">03.</span>
-              Fragrance & Liquid Transit
-            </h2>
-            <p className="text-sm leading-8 text-porcelain/70">
-              Due to regulatory standards for bottled fragrances and liquid goods, perfume orders may be routed via specialized surface courier networks, which can add 1–2 days in remote locations.
-            </p>
-          </section>
+      <Section title="5. Address changes">
+        <p>
+          You can change the address only before dispatch. Message us on WhatsApp or
+          email{" "}
+          <a className={link} href={`mailto:${legal.email}`}>
+            {legal.email}
+          </a>{" "}
+          with your order ID.
+        </p>
+      </Section>
 
-          <section className="space-y-4 border-t border-white/10 pt-8">
-            <h2 className="font-serif text-2xl text-porcelain flex items-center gap-3">
-              <span className="text-gold-light text-sm font-sans tracking-luxury">04.</span>
-              Tracking Orders
-            </h2>
-            <p className="text-sm leading-8 text-porcelain/70">
-              A tracking Air Waybill (AWB) number and live tracking link will be sent via SMS/Email as soon as the courier scans the package at pickup.
-            </p>
-          </section>
+      <Section title="6. Damaged or tampered parcels">
+        <p>
+          Do not accept a parcel that is visibly torn, wet or tampered with. If you
+          accept it, record a continuous unboxing video from the sealed parcel onwards.
+          This video is needed for any damage or missing-item claim (see our{" "}
+          <Link className={link} href="/refund-policy">
+            Return &amp; Refund Policy
+          </Link>
+          ).
+        </p>
+      </Section>
 
-          <section className="space-y-4 border-t border-white/10 pt-8">
-            <h2 className="font-serif text-2xl text-porcelain flex items-center gap-3">
-              <span className="text-gold-light text-sm font-sans tracking-luxury">05.</span>
-              Shipping Charges
-            </h2>
-            <p className="text-sm leading-8 text-porcelain/70">
-              Standard shipping rates and any free shipping thresholds are clearly calculated and displayed at final checkout.
-            </p>
-          </section>
+      <Section title="7. International orders">
+        <p>We currently ship only within India.</p>
+      </Section>
 
-          <section className="border border-gold/30 bg-onyx/60 p-8 mt-12">
-            <h3 className="font-serif text-xl text-porcelain flex items-center gap-2">
-              <Truck className="h-5 w-5 text-gold-light" />
-              Delivery Assistance
-            </h3>
-            <p className="mt-3 text-sm leading-7 text-porcelain/70">
-              For any questions regarding your parcel delivery status or shipping timelines, reach out to our team:
-            </p>
-            <div className="mt-6 grid gap-4 text-sm text-porcelain/80 sm:grid-cols-2">
-              <a href="mailto:info@alkaif.in" className="flex items-center gap-3 transition hover:text-gold-light">
-                <Mail className="h-4 w-4 text-gold-light" />
-                info@alkaif.in
-              </a>
-              <a href="tel:+917096022333" className="flex items-center gap-3 transition hover:text-gold-light">
-                <Phone className="h-4 w-4 text-gold-light" />
-                +91 70960 22333
-              </a>
-            </div>
-          </section>
-        </div>
-      </main>
-      <Footer />
-    </>
+      <Section title="8. Contact">
+        <p>
+          WhatsApp / phone:{" "}
+          <a className={link} href={`tel:${legal.phoneHref}`}>
+            {legal.phone}
+          </a>{" "}
+          · Email:{" "}
+          <a className={link} href={`mailto:${legal.email}`}>
+            {legal.email}
+          </a>
+        </p>
+      </Section>
+    </LegalPage>
   );
 }

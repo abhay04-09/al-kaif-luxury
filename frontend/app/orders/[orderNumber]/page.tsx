@@ -10,7 +10,6 @@ import {
   XCircle
 } from "lucide-react";
 import { Navbar } from "@/components/layout/navbar";
-import { CancelOrder } from "@/components/orders/cancel-order";
 import { OrderTracking } from "@/components/orders/order-tracking";
 import { Footer } from "@/components/layout/footer";
 import { formatAddress } from "@/lib/address";
@@ -53,9 +52,6 @@ type Order = {
   cancelledBy?: string | null;
   refundStatus?: string | null;
 };
-
-/** Statuses a client may still cancel from — mirrors the rule the API enforces. */
-const CANCELLABLE = ["Placed", "Accepted", "In Process"];
 
 const inr = (value: number) => `₹${(value ?? 0).toLocaleString("en-IN")}`;
 
@@ -127,12 +123,6 @@ export default async function OrderPage({
   const goodsINR =
     order.totalINR - (order.shippingINR ?? 0) - (order.codFeeINR ?? 0);
   const isCancelled = (order.orderStatus ?? "").toLowerCase() === "cancelled";
-  // The button is offered on exactly the terms the API will accept, so it is
-  // never shown to a client who would then be refused.
-  const canCancel =
-    !isCancelled &&
-    !order.awbNumber &&
-    CANCELLABLE.includes(currentStep(order.orderStatus));
   const stepIndex = JOURNEY.findIndex(
     (step) => step.toLowerCase() === currentStep(order.orderStatus).toLowerCase()
   );
@@ -395,12 +385,6 @@ export default async function OrderPage({
             Need help?
           </Link>
 
-          {canCancel ? (
-            <CancelOrder
-              orderNumber={order.orderNumber}
-              paid={order.paymentStatus === "Paid"}
-            />
-          ) : null}
         </div>
       </main>
       <Footer />

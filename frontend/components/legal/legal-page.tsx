@@ -81,6 +81,40 @@ export function Section({
   );
 }
 
+/** A small table for timelines and who-gets-what; scrolls sideways on a phone. */
+export function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[19rem] border-collapse text-left text-sm">
+        <thead>
+          <tr className="border-b border-graphite">
+            {head.map((cell) => (
+              <th
+                className="py-2 pr-4 text-[0.7rem] font-semibold uppercase tracking-luxury text-gold-light"
+                key={cell}
+                scope="col"
+              >
+                {cell}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, index) => (
+            <tr className="border-b border-graphite/60 align-top" key={index}>
+              {row.map((cell, cellIndex) => (
+                <td className="py-2.5 pr-4" key={cellIndex}>
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function List({ items }: { items: ReactNode[] }) {
   return (
     <ul className="space-y-3">

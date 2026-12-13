@@ -51,7 +51,7 @@ const SECTIONS: { title: string; icon: React.ElementType; items: QA[] }[] = [
       {
         question: "Why does my bank statement say EBAZAAR4U?",
         answer:
-          "AL-KAIF trades as EBAZAAR4U, which is the name registered with our payment provider. A charge from EBAZAAR4U is your AL-KAIF order."
+          "AL-KAIF Jewellery is a brand of EBAZAAR4U, the business that runs this website and is registered with our payment provider. A charge from EBAZAAR4U is your AL-KAIF order."
       },
       {
         question: "Can I pay cash on delivery?",
@@ -117,17 +117,17 @@ const SECTIONS: { title: string; icon: React.ElementType; items: QA[] }[] = [
         question: "Can I cancel my order?",
         answer: (
           <>
-            Yes, from{" "}
+            No. Each order goes into preparation as soon as it is placed, so orders
+            cannot be cancelled once confirmed. Please check your cart, size and
+            address before paying. If you spot a mistake in your address, message us
+            on WhatsApp before dispatch and we will update it. See the{" "}
             <Link
               className="text-gold-light underline-offset-4 hover:underline"
-              href="/orders"
+              href="/refund-policy"
             >
-              your orders
+              return and refund policy
             </Link>
-            , at any point before we hand the parcel to the courier. After that the
-            parcel is moving and the button disappears — write to us and we will
-            help. Cancelling a paid order returns your money to the card or account
-            it came from.
+            .
           </>
         )
       },
@@ -162,8 +162,10 @@ const SECTIONS: { title: string; icon: React.ElementType; items: QA[] }[] = [
         question: "Can I return a piece I have changed my mind about?",
         answer: (
           <>
-            Exchanges and returns must be raised within 48 to 72 hours of delivery.
-            Please read the{" "}
+            No. All sales are final, so we cannot take back a piece for a change of
+            mind, size or style. If a piece arrives damaged, wrong or missing, tell
+            us within 24 hours of delivery with an unboxing video and we will replace
+            it free. Please read the{" "}
             <Link
               className="text-gold-light underline-offset-4 hover:underline"
               href="/refund-policy"

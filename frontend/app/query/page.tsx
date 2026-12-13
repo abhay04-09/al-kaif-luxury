@@ -73,7 +73,7 @@ export default function QuerySupportPage() {
               </div>
               <h2 className="font-serif text-2xl text-porcelain">WhatsApp Concierge</h2>
               <p className="mt-3 text-xs leading-relaxed text-porcelain/70">
-                Chat live with our customer support for instant order status, exchange assistance, and item inquiries.
+                Chat live with our customer support for instant order status, help with damaged or wrong items, and item inquiries.
               </p>
             </div>
 

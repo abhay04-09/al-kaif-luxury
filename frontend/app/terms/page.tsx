@@ -1,107 +1,160 @@
-import { Navbar } from "@/components/layout/navbar";
-import { Footer } from "@/components/layout/footer";
-import { ShieldCheck, Mail, Phone } from "lucide-react";
+import Link from "next/link";
+import { LegalPage, List, Section } from "@/components/legal/legal-page";
+import { addressOneLine, legal } from "@/lib/legal";
 
 export const metadata = {
   alternates: { canonical: "/terms" },
   title: "Terms & Conditions | AL-KAIF Artificial Jewellery & Perfumes",
   description:
-    "Official Terms and Conditions for AL-KAIF. Read our rules regarding product representations, pricing, payments, intellectual property, and governing law."
+    "The terms for using alkaif.in and buying from AL-KAIF: products, prices, payment, orders, offers, liability and how to raise a complaint."
 };
+
+const link = "text-gold-light underline-offset-4 hover:underline";
 
 export default function TermsPage() {
   return (
-    <>
-      <Navbar />
-      <main className="mx-auto min-h-screen max-w-5xl px-5 pb-24 pt-16 sm:px-8 lg:px-10">
-        <div className="border-b border-white/10 pb-10">
-          <p className="text-[0.7rem] uppercase tracking-luxury text-gold-light">
-            Legal & Compliance
-          </p>
-          <h1 className="mt-4 font-serif text-4xl text-porcelain sm:text-5xl lg:text-6xl">
-            Terms & Conditions
-          </h1>
-          <p className="mt-6 max-w-3xl text-base leading-8 text-porcelain/75">
-            Welcome to AL-KAIF. By accessing our platform and placing an order, you agree to be bound by these Terms and Conditions and applicable laws.
-          </p>
-          <p className="mt-3 text-xs tracking-wider text-porcelain/50">
-            Last Updated: August 2026
-          </p>
-        </div>
+    <LegalPage
+      eyebrow="Legal"
+      title="Terms & Conditions"
+      summary={`These Terms apply to every visit to and purchase from alkaif.in (the "Website"). The Website is run by ${legal.entity}, trading as ${legal.tradingName} ("AL-KAIF", "we", "us"), ${addressOneLine}. By using the Website or placing an order, you agree to these Terms.`}
+    >
+      <Section title="1. Eligibility">
+        <p>
+          You must be 18 or older to place an order, or order with the consent of a
+          parent or guardian.
+        </p>
+      </Section>
 
-        <div className="mt-12 space-y-12 text-porcelain/80">
-          <section className="space-y-4">
-            <h2 className="font-serif text-2xl text-porcelain flex items-center gap-3">
-              <span className="text-gold-light text-sm font-sans tracking-luxury">01.</span>
-              Acceptance of Terms
-            </h2>
-            <p className="text-sm leading-8 text-porcelain/70">
-              By accessing and placing an order on AL-KAIF, you agree to be bound by these Terms and Conditions and applicable laws.
-            </p>
-          </section>
+      <Section title="2. Our products">
+        <List
+          items={[
+            "AL-KAIF sells artificial (imitation) jewellery and perfumes. Our jewellery is made from materials such as brass, alloy, stainless steel and plated metals, set with American diamonds (AD/CZ), stones or beads. It is not made of real gold, real silver or real diamonds, unless a product page clearly says otherwise.",
+            "Product photos are taken with care. Small differences in colour, shine or size can come from screen settings, lighting and handcrafting.",
+            "Plating can fade over time with contact with water, perfume, sweat or chemicals. Please follow the care instructions shared with your order."
+          ]}
+        />
+      </Section>
 
-          <section className="space-y-4 border-t border-white/10 pt-8">
-            <h2 className="font-serif text-2xl text-porcelain flex items-center gap-3">
-              <span className="text-gold-light text-sm font-sans tracking-luxury">02.</span>
-              Product Representations
-            </h2>
-            <p className="text-sm leading-8 text-porcelain/70">
-              We make every effort to display the colors, textures, and details of our Artificial Jewelry and Perfumes accurately. Minor visual variations in color or packaging may occur due to monitor displays or natural lighting.
-            </p>
-          </section>
+      <Section title="3. Prices and payment">
+        <List
+          items={[
+            "All prices are in Indian Rupees (₹) and include GST unless stated otherwise. Shipping and Cash on Delivery charges, if any, are shown at checkout before you pay.",
+            `We accept UPI, debit and credit cards, net banking and wallets through ${legal.paymentGateway}. Cash on Delivery is also available.`,
+            "If a product is listed at a clearly wrong price because of a typing or technical error, we may cancel the order and refund you in full."
+          ]}
+        />
+      </Section>
 
-          <section className="space-y-4 border-t border-white/10 pt-8">
-            <h2 className="font-serif text-2xl text-porcelain flex items-center gap-3">
-              <span className="text-gold-light text-sm font-sans tracking-luxury">03.</span>
-              Pricing & Payment
-            </h2>
-            <p className="text-sm leading-8 text-porcelain/70">
-              All prices are listed in INR (₹) inclusive of applicable taxes unless stated otherwise. Payments are processed securely via encrypted gateways (Cards, UPI, Netbanking). We reserve the right to cancel orders arising from typographical or technical pricing errors.
-            </p>
-          </section>
+      <Section title="4. Orders and cancellation">
+        <List
+          items={[
+            "An order is confirmed when you receive our confirmation by SMS, email or WhatsApp.",
+            "Each order is prepared for you as soon as it is placed, so orders cannot be cancelled once confirmed. Please check your cart, size and address before paying.",
+            <>
+              All sales are final. We do not offer returns or exchanges, except a free
+              replacement for items that arrive damaged, defective or wrong, as set out
+              in our{" "}
+              <Link className={link} href="/refund-policy">
+                Return &amp; Refund Policy
+              </Link>
+              .
+            </>,
+            "We may cancel an order if a product is out of stock, the address cannot be served, or we suspect fraud. Any amount paid is refunded in full."
+          ]}
+        />
+      </Section>
 
-          <section className="space-y-4 border-t border-white/10 pt-8">
-            <h2 className="font-serif text-2xl text-porcelain flex items-center gap-3">
-              <span className="text-gold-light text-sm font-sans tracking-luxury">04.</span>
-              Intellectual Property
-            </h2>
-            <p className="text-sm leading-8 text-porcelain/70">
-              All content, images, brand marks, and product descriptions on AL-KAIF are the property of AL-KAIF and protected under intellectual property laws.
-            </p>
-          </section>
+      <Section title="5. Offers and coupons">
+        <p>
+          Offers such as &ldquo;Any 3 for ₹499&rdquo; apply only to the products and
+          dates shown. Coupons cannot be combined unless stated, and have no cash
+          value.
+        </p>
+      </Section>
 
-          <section className="space-y-4 border-t border-white/10 pt-8">
-            <h2 className="font-serif text-2xl text-porcelain flex items-center gap-3">
-              <span className="text-gold-light text-sm font-sans tracking-luxury">05.</span>
-              Governing Law
-            </h2>
-            <p className="text-sm leading-8 text-porcelain/70">
-              Any dispute or claim arising from website use or purchases will be subject to the jurisdiction of the local courts of India.
-            </p>
-          </section>
+      <Section title="6. Shipping, returns and refunds">
+        <p>
+          Delivery is covered by our{" "}
+          <Link className={link} href="/delivery-policy">
+            Delivery Policy
+          </Link>
+          . Returns, exchanges and refunds are covered by our{" "}
+          <Link className={link} href="/refund-policy">
+            Return &amp; Refund Policy
+          </Link>
+          . Both form part of these Terms.
+        </p>
+      </Section>
 
-          <section className="border border-gold/30 bg-onyx/60 p-8 mt-12">
-            <h3 className="font-serif text-xl text-porcelain flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5 text-gold-light" />
-              Concierge & Legal Support
-            </h3>
-            <p className="mt-3 text-sm leading-7 text-porcelain/70">
-              If you have any questions or require clarification regarding our Terms & Conditions, please contact our support team:
-            </p>
-            <div className="mt-6 grid gap-4 text-sm text-porcelain/80 sm:grid-cols-2">
-              <a href="mailto:info@alkaif.in" className="flex items-center gap-3 transition hover:text-gold-light">
-                <Mail className="h-4 w-4 text-gold-light" />
-                info@alkaif.in
+      <Section title="7. Your account">
+        <p>
+          Keep your login details private. You are responsible for activity on your
+          account. Tell us at once if you notice misuse.
+        </p>
+      </Section>
+
+      <Section title="8. Acceptable use">
+        <p>
+          Do not misuse the Website: no fake orders, false reviews, scraping, attempts
+          to hack, or reselling our product photos.
+        </p>
+      </Section>
+
+      <Section title="9. Intellectual property">
+        <p>
+          The AL-KAIF name, logo, photos, designs and text on the Website belong to
+          AL-KAIF. You may not copy or use them without our written permission.
+        </p>
+      </Section>
+
+      <Section title="10. Limitation of liability">
+        <p>
+          To the extent the law allows, our total liability for any order is limited
+          to the amount you paid for it. We are not liable for indirect losses, or for
+          allergies or reactions to metals or fragrances. Please check the materials
+          listed on each product page before buying. Nothing in these Terms limits
+          your rights under the Consumer Protection Act, 2019.
+        </p>
+      </Section>
+
+      <Section title="11. Grievance Officer">
+        <p>In line with the Consumer Protection (E-Commerce) Rules, 2020:</p>
+        <List
+          items={[
+            `Name: ${legal.grievanceOfficer}`,
+            <>
+              Email:{" "}
+              <a className={link} href={`mailto:${legal.email}`}>
+                {legal.email}
               </a>
-              <a href="tel:+917096022333" className="flex items-center gap-3 transition hover:text-gold-light">
-                <Phone className="h-4 w-4 text-gold-light" />
-                +91 70960 22333
-              </a>
-            </div>
-          </section>
-        </div>
-      </main>
-      <Footer />
-    </>
+            </>,
+            <>
+              Phone:{" "}
+              <a className={link} href={`tel:${legal.phoneHref}`}>
+                {legal.phone}
+              </a>{" "}
+              ({legal.hours})
+            </>,
+            `Address: ${addressOneLine}`
+          ]}
+        />
+        <p>We acknowledge complaints within 48 hours and resolve them within one month.</p>
+      </Section>
+
+      <Section title="12. Governing law">
+        <p>
+          These Terms are governed by the laws of India. Disputes are subject to the
+          courts at {legal.jurisdiction}, without affecting your right to approach a
+          Consumer Commission.
+        </p>
+      </Section>
+
+      <Section title="13. Changes">
+        <p>
+          We may update these Terms. The date at the top shows the latest version.
+          Orders are governed by the Terms in force when the order was placed.
+        </p>
+      </Section>
+    </LegalPage>
   );
 }

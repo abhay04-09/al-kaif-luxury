@@ -67,15 +67,18 @@ const nextConfig: NextConfig = {
 
   // Second addresses for pages that already have one. Old links (search
   // results, payment-gateway forms, messages already sent) keep working and
-  // land on the one address that is indexed. /refund and /shipping are not
-  // here: their wording differs from the policy pages and is the shop's call.
+  // land on the one address that is indexed. /refund and /shipping held an
+  // older draft of the returns and delivery terms; the December 2026 policies
+  // replace them.
   async redirects() {
     return [
       { source: "/privacy", destination: "/privacy-policy", permanent: true },
       { source: "/return-policy", destination: "/refund-policy", permanent: true },
       { source: "/terms-and-conditions", destination: "/terms", permanent: true },
       { source: "/contact", destination: "/query", permanent: true },
-      { source: "/support", destination: "/query", permanent: true }
+      { source: "/support", destination: "/query", permanent: true },
+      { source: "/refund", destination: "/refund-policy", permanent: true },
+      { source: "/shipping", destination: "/delivery-policy", permanent: true }
     ];
   }
 };

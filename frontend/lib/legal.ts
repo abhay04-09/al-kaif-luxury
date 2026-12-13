@@ -5,8 +5,9 @@
  * address or an out-of-date returns window is the sort of thing a customer
  * quotes back at you in a dispute. Correct it here and every page follows.
  *
- * The entries marked TO CONFIRM are the ones only the proprietor can settle.
- * They render visibly on the page so they cannot ship unnoticed.
+ * Values come from the shop's policy document of December 2026. The entries
+ * marked TO CONFIRM are the ones only the proprietor can settle; they render
+ * visibly on the page so they cannot ship unnoticed.
  */
 
 const PENDING = (what: string) => `[${what} — to be confirmed]`;
@@ -14,13 +15,17 @@ const PENDING = (what: string) => `[${what} — to be confirmed]`;
 export const legal = {
   brand: "AL-KAIF",
 
-  // TO CONFIRM: the name the business is registered under. Razorpay holds the
-  // merchant account as EBAZAAR4U, which is very probably the legal entity
-  // behind the AL-KAIF brand — but a policy must not guess at this.
-  entity: PENDING("Registered business name"),
+  /**
+   * The legal entity. AL-KAIF Jewellery is a brand of EBAZAAR4U, and all of
+   * AL-KAIF's legal work (GST, Razorpay, invoices) runs under EBAZAAR4U —
+   * which is also the name on customers' bank statements.
+   */
+  entity: "EBAZAAR4U",
+  /** The trading name customers know. */
+  tradingName: "AL-KAIF Jewellery",
 
-  // TO CONFIRM: printed on the GST certificate.
-  gstin: PENDING("GSTIN"),
+  // The GSTIN is deliberately not shown on the website (the shop's decision);
+  // it appears on invoices instead.
 
   address: {
     lines: [
@@ -41,25 +46,30 @@ export const legal = {
   instagramHandle: "@alkaif.jewellery",
   site: "https://www.alkaif.in",
 
-  hours: "Monday to Saturday, 10:00 – 19:00 IST",
+  hours: "Monday to Saturday, 10 am – 7 pm",
 
-  /** Calendar days from delivery within which a return may be raised. */
-  returnWindowDays: 7,
-  /** Working days to dispatch an order once payment clears. */
-  dispatchDays: "2–4",
-  /** Working days in transit after dispatch. */
+  paymentGateway: "Razorpay",
+
+  /** Hours from delivery within which damage, a wrong item or a missing item must be reported. */
+  claimWindowHours: 24,
+  /** Business days to dispatch an order. */
+  dispatchDays: "1–2",
+  /** Business days in transit after dispatch, across India. */
   deliveryDays: "3–7",
-  /** Working days for a refund to reach the original payment method. */
+  /** Business days for an approved refund to reach the customer. */
   refundDays: "5–7",
 
-  /** Courts named for any dispute. */
-  jurisdiction: "Vapi, Gujarat",
+  /** Orders at or above this value ship free. */
+  freeShippingAboveINR: 499,
 
-  // TO CONFIRM: the DPDP Act 2023 requires a named person for privacy
-  // complaints, reachable at a published address.
+  /** Courts named for any dispute. */
+  jurisdiction: "Vapi / Valsad, Gujarat",
+
+  // TO CONFIRM: the Consumer Protection (E-Commerce) Rules 2020 and the DPDP
+  // Act 2023 require a named person for complaints.
   grievanceOfficer: PENDING("Grievance Officer name"),
 
-  lastUpdated: "23 August 2026"
+  lastUpdated: "December 2026"
 } as const;
 
 export const addressOneLine = legal.address.lines.join(", ");
