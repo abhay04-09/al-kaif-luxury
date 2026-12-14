@@ -14,6 +14,8 @@ import { makeVariants } from '../lib/make-variants';
 import { ColourEditor, ColourRow } from '../components/ColourEditor';
 import { Product, Category } from '../types';
 import { ExportButton } from '../components/ExportButton';
+import { BulkActions } from '../components/BulkActions';
+import { PriceCheck } from '../components/PriceCheck';
 import { productColumns } from '../exports';
 import { StockCell } from '../components/StockCell';
 
@@ -148,6 +150,7 @@ function CharBar({ count, limit }: { count: number; limit: number }) {
 function SkeletonRow() {
   return (
     <tr className="border-b border-[#EAE5D9]/60 animate-pulse">
+      <td className="pl-4 py-4 w-8" />
       <td className="p-4">
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-xs bg-[#F0ECE4] shrink-0" />
@@ -207,12 +210,22 @@ export const ProductsPage: React.FC<{
   onOpened?: () => void;
   /** Open a new product already placed in this collection. */
   newInCollection?: string | null;
-}> = ({ archived = false, openId = null, onOpened, newInCollection = null }) => {
-  const [collections, setCollections] = useState<{ id: string; name: string }[]>([]);
+  /** Open on one stock tab (from the dashboard), or 'new' to open an empty form. */
+  initialFilter?: 'low' | 'out' | 'nophoto' | 'new' | null;
+}> = ({ archived = false, openId = null, onOpened, newInCollection = null, initialFilter = null }) => {
+  const [collections, setCollections] = useState<{ id: string; name: string; productIds?: string[] }[]>([]);
+  // Products ticked for a bulk action. Kept across pages and filters.
+  const [ticked, setTicked] = useState<Set<string>>(new Set());
+  const toggleTick = (id: string) =>
+    setTicked(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
   const [importOpen, setImportOpen] = useState(false);
   useEffect(() => {
     if (archived) return;
-    apiJson<{ id: string; name: string }[]>('/api/admin/collections').then(setCollections).catch(() => {});
+    apiJson<{ id: string; name: string; productIds?: string[] }[]>('/api/admin/collections').then(setCollections).catch(() => {});
   }, [archived]);
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -221,7 +234,9 @@ export const ProductsPage: React.FC<{
   // toolbar state
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
-  const [stockFilter, setStockFilter] = useState<'all' | 'in' | 'out' | 'low'>('all');
+  const [stockFilter, setStockFilter] = useState<'all' | 'in' | 'out' | 'low' | 'nophoto'>(
+    initialFilter && initialFilter !== 'new' ? initialFilter : 'all'
+  );
   const [tierFilter, setTierFilter] = useState<'all' | 'Classic' | 'Standard' | 'Premium'>('all');
   const [sortBy, setSortBy] = useState<SortOpt>('newest');
   const [page, setPage] = useState(1);
@@ -236,11 +251,26 @@ export const ProductsPage: React.FC<{
   const [isUploading, setIsUploading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [seoOpen, setSeoOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [sizeInput, setSizeInput] = useState('');
   // The colours being added in this form, each with its own photographs and
   // stock. They are created together when the form is saved.
   const [colourRows, setColourRows] = useState<ColourRow[]>([]);
+  // Adding colours needs this piece's own colour name, which lives in the fold.
+  useEffect(() => { if (colourRows.length > 0) setMoreOpen(true); }, [colourRows.length]);
+
+  // Existing colour groups, each with one of its pieces, to pick from instead
+  // of typing the name again.
+  const colourGroups = useMemo(() => {
+    const seen = new Map<string, string[]>();
+    for (const p of products) {
+      const g = (p.colourGroup ?? '').trim();
+      if (!g) continue;
+      seen.set(g, [...(seen.get(g) ?? []), p.colourName || p.name]);
+    }
+    return [...seen.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [products]);
 
   // Offered as suggestions so a group is joined by picking it, not by typing it
   // again and hoping it matches. A group spelled two ways is two groups.
@@ -328,6 +358,7 @@ export const ProductsPage: React.FC<{
     if (stockFilter === 'in') list = list.filter(p => p.inStock);
     else if (stockFilter === 'out') list = list.filter(p => !p.inStock);
     else if (stockFilter === 'low') list = list.filter(p => isLowStock(p));
+    else if (stockFilter === 'nophoto') list = list.filter(p => !p.image);
     if (categoryFilter !== 'all') list = list.filter(p => p.category === categoryFilter);
     if (search.trim()) {
       const q = search.toLowerCase();
@@ -350,6 +381,7 @@ export const ProductsPage: React.FC<{
       in: products.filter(p => p.inStock).length,
       out: products.filter(p => !p.inStock).length,
       low: products.filter(p => isLowStock(p)).length,
+      nophoto: products.filter(p => !p.image).length,
     }),
     [products]
   );
@@ -365,8 +397,17 @@ export const ProductsPage: React.FC<{
     setEditing(null);
     setColourRows([]);
     setForm({ ...EMPTY_FORM, category: categories[0]?.id ?? 'jewellery', collectionIds: [] });
+    setMoreOpen(false);
     setIsModalOpen(true);
   };
+
+  // "Add Product" on the dashboard lands here.
+  useEffect(() => {
+    if (initialFilter !== 'new' || loading) return;
+    openAdd();
+    onOpened?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialFilter, loading]);
 
   // "New product in this collection" on the Collections page lands here.
   useEffect(() => {
@@ -383,6 +424,11 @@ export const ProductsPage: React.FC<{
     setEditing(p);
     setColourRows([]);
     setForm({ ...p, secondaryImages: p.secondaryImages ?? [] });
+    setMoreOpen(Boolean(
+      p.colourName || p.colourGroup || (p.sizes ?? []).length ||
+      p.specifications?.dimensions?.length || p.specifications?.dimensions?.height || p.specifications?.dimensions?.width ||
+      p.seoTitle || p.seoDescription || p.seoKeywords
+    ));
     setIsModalOpen(true);
     setMenuFor(null);
   };
@@ -764,6 +810,8 @@ export const ProductsPage: React.FC<{
           { id: 'in', label: 'In stock' },
           { id: 'low', label: 'Running low' },
           { id: 'out', label: 'Out of stock' },
+          // Hidden from the website until a photo is added.
+          ...(archived ? [] : [{ id: 'nophoto', label: 'No photo' }] as const),
         ] as const).map(tab => {
           const active = stockFilter === tab.id;
           const count = stockCounts[tab.id];
@@ -844,11 +892,46 @@ export const ProductsPage: React.FC<{
         </div>
       </div>
 
+      {ticked.size > 0 && (
+        <BulkActions
+          selected={products.filter(p => ticked.has(p.id))}
+          archived={archived}
+          collections={collections}
+          categories={categories}
+          onClear={() => setTicked(new Set())}
+          onDone={async () => {
+            setTicked(new Set());
+            await refresh();
+            if (!archived) apiJson<typeof collections>('/api/admin/collections').then(setCollections).catch(() => {});
+          }}
+        />
+      )}
+      {ticked.size > 0 && (
+        <div className="flex gap-3 text-[11px] text-[#6B7280]">
+          <button className="underline hover:text-[#18181B]" onClick={() => setTicked(new Set(filtered.map(p => p.id)))}>
+            Tick all {filtered.length} matching the filters
+          </button>
+        </div>
+      )}
+
       {/* Table */}
       <div className="overflow-x-auto border border-[#EAE5D9] rounded-xs">
         <table className="w-full text-xs text-left">
           <thead className="bg-[#FFFFFF] text-[#996515] uppercase tracking-wider border-b border-[#EAE5D9]">
             <tr>
+              <th className="pl-4 py-4 w-8">
+                <input
+                  type="checkbox"
+                  aria-label="Tick every product on this page"
+                  className="accent-[#B8860B]"
+                  checked={pageItems.length > 0 && pageItems.every(p => ticked.has(p.id))}
+                  onChange={e => setTicked(prev => {
+                    const next = new Set(prev);
+                    pageItems.forEach(p => (e.target.checked ? next.add(p.id) : next.delete(p.id)));
+                    return next;
+                  })}
+                />
+              </th>
               <th className="p-4">Product</th>
               <th className="p-4">Category</th>
               <th className="p-4">Price (INR)</th>
@@ -864,7 +947,7 @@ export const ProductsPage: React.FC<{
 
             {!loading && pageItems.length === 0 && (
               <tr>
-                <td colSpan={8}>
+                <td colSpan={9}>
                   <div className="flex flex-col items-center justify-center py-16 gap-3">
                     <div className="w-14 h-14 rounded-xs bg-[#FFFFFF] border border-[#EAE5D9] flex items-center justify-center">
                       {search || categoryFilter !== 'all' || stockFilter !== 'all'
@@ -904,7 +987,16 @@ export const ProductsPage: React.FC<{
             )}
 
             {!loading && pageItems.map(p => (
-              <tr key={p.id} className="hover:bg-[#FFFFFF]/60 group">
+              <tr key={p.id} className={`hover:bg-[#FFFFFF]/60 group ${ticked.has(p.id) ? 'bg-[#FFFBF0]' : ''}`}>
+                <td className="pl-4 py-4 w-8">
+                  <input
+                    type="checkbox"
+                    aria-label={`Tick ${p.name}`}
+                    className="accent-[#B8860B]"
+                    checked={ticked.has(p.id)}
+                    onChange={() => toggleTick(p.id)}
+                  />
+                </td>
                 <td className="p-4">
                   <div className="flex items-center gap-3">
                     {p.image ? (
@@ -1138,14 +1230,15 @@ export const ProductsPage: React.FC<{
                   </select>
                 </div>
                 <div>
-                  <label className="text-[#996515] block mb-1">SUB-CATEGORY</label>
+                  <label className="text-[#996515] block mb-1">SUB-CATEGORY{subOptions.length > 0 ? ' *' : ''}</label>
                   <select
                     value={form.subcategory ?? ''}
                     onChange={e => setForm({ ...form, subcategory: e.target.value })}
                     disabled={subOptions.length === 0}
+                    required={subOptions.length > 0}
                     className="w-full bg-[#FBF9F5] border border-[#EAE5D9] p-2.5 rounded-xs text-[#18181B] disabled:opacity-50"
                   >
-                    <option value="">— None —</option>
+                    <option value="">{subOptions.length > 0 ? 'Choose one…' : '— None —'}</option>
                     {subOptions.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                   </select>
                 </div>
@@ -1233,86 +1326,59 @@ export const ProductsPage: React.FC<{
                 </div>
               </div>
 
-              {/* Colour, and the thread to the same design in other colours */}
-              {!perColour && (
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-[#996515] block mb-1">COLOUR</label>
-                  <input
-                    type="text"
-                    list="colour-names"
-                    value={form.colourName ?? ''}
-                    onChange={e => setForm(f => ({ ...f, colourName: e.target.value }))}
-                    placeholder="Rose Gold"
-                    className="w-full bg-[#FBF9F5] border border-[#EAE5D9] p-2.5 rounded-xs focus:border-[#B8860B] focus:outline-none"
-                  />
-                  <datalist id="colour-names">
-                    {colourNames.map(c => <option key={c} value={c} />)}
-                  </datalist>
-                  <p className="mt-1.5 text-[10px] text-[#6B7280]">
-                    What this one is called. Leave empty if the piece has only one colour.
-                  </p>
+              <PriceCheck
+                productId={editing?.id}
+                priceINR={Number(form.priceINR) || 0}
+                mrpINR={form.mrpINR}
+                category={form.category ?? ''}
+                subcategory={form.subcategory || undefined}
+                subcategoryName={subOptions.find(s => s.id === form.subcategory)?.name}
+                tier={tierOf(Number(form.priceINR) || 0, tiers)}
+              />
 
-                  {/* The dot on the product page. Left on automatic it is worked out
-                      from the name above; picking a shade here is exact, and is the
-                      way to be sure for a name the website has never heard of. */}
-                  <div className="mt-3 flex items-center gap-3">
-                    <span
-                      className="w-7 h-7 rounded-full border border-[#EAE5D9] shrink-0"
-                      style={{ background: form.colourHex || '#B9B2A4' }}
-                      title={form.colourHex ? form.colourHex : 'Automatic'}
-                    />
-                    {form.colourHex ? (
-                      <>
-                        <input
-                          type="color"
-                          value={form.colourHex}
-                          onChange={e => setForm(f => ({ ...f, colourHex: e.target.value.toUpperCase() }))}
-                          className="h-8 w-12 p-0 border border-[#EAE5D9] rounded-xs bg-transparent cursor-pointer"
-                          aria-label="Swatch colour"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setForm(f => ({ ...f, colourHex: '' }))}
-                          className="text-[10px] uppercase tracking-wider text-[#6B7280] hover:text-[#18181B] underline"
-                        >
-                          Use automatic
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setForm(f => ({ ...f, colourHex: '#C8A24B' }))}
-                        className="text-[10px] uppercase tracking-wider text-[#996515] hover:text-[#18181B] underline"
-                      >
-                        Choose the exact shade
-                      </button>
-                    )}
-                  </div>
-                  <p className="mt-1.5 text-[10px] text-[#6B7280]">
-                    {form.colourHex
-                      ? 'This exact shade is shown on the website.'
-                      : 'Automatic: the website guesses the shade from the name.'}
+              {/* Quantity. Two different things that both get called that:
+                  how many are on the shelf, and what is in each box. */}
+              <div className="grid grid-cols-2 gap-4">
+                {!perColour && (
+                <div>
+                  <label className="text-[#996515] block mb-1">STOCK QUANTITY</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={form.stockQuantity ?? ''}
+                    placeholder="Leave blank — not counted"
+                    onChange={e =>
+                      setForm({
+                        ...form,
+                        stockQuantity: e.target.value === '' ? null : Math.max(0, Number(e.target.value)),
+                      })
+                    }
+                    className="w-full bg-[#FBF9F5] border border-[#EAE5D9] p-2.5 rounded-xs placeholder:text-[#6B7280]/50 focus:border-[#B8860B] focus:outline-none"
+                  />
+                  <p className="mt-1 text-[10px] text-[#6B7280]">
+                    {form.stockQuantity === null || form.stockQuantity === undefined
+                      ? 'Not counted: sells until you mark it out of stock.'
+                      : form.stockQuantity === 0
+                        ? 'Shows as sold out.'
+                        : `Shown to customers; "only ${form.stockQuantity} left" at ${form.lowStockThreshold ?? 3} or fewer.`}
                   </p>
                 </div>
-
+                )}
                 <div>
-                  <label className="text-[#996515] block mb-1">COLOUR GROUP</label>
+                  <label className="text-[#996515] block mb-1">NET QUANTITY</label>
                   <input
                     type="text"
-                    value={form.colourGroup ?? ''}
-                    onChange={e => setForm(f => ({ ...f, colourGroup: e.target.value }))}
-                    placeholder="butterfly stud"
-                    className="w-full bg-[#FBF9F5] border border-[#EAE5D9] p-2.5 rounded-xs focus:border-[#B8860B] focus:outline-none"
+                    maxLength={60}
+                    value={form.netQuantity ?? ''}
+                    placeholder="1 pair · Set of 4 · 50 ml"
+                    onChange={e => setForm({ ...form, netQuantity: e.target.value })}
+                    className="w-full bg-[#FBF9F5] border border-[#EAE5D9] p-2.5 rounded-xs placeholder:text-[#6B7280]/50 focus:border-[#B8860B] focus:outline-none"
                   />
-                  <p className="mt-1.5 text-[10px] text-[#6B7280]">
-                    Made for you when you add colours in the Colours box below, so leave this alone. It names the
-                    design, never a colour — typing "Silver" here would join this piece to every other piece
-                    in a group called Silver.
+                  <p className="mt-1 text-[10px] text-[#6B7280]">
+                    What is in the box. Listings are required to state it.
                   </p>
                 </div>
               </div>
-              )}
 
               <ColourEditor
                 rows={colourRows}
@@ -1326,90 +1392,6 @@ export const ProductsPage: React.FC<{
                 onJump={jumpTo}
                 onUnlink={unlink}
               />
-
-              {/* Sizes */}
-              <div>
-                <label className="text-[#996515] block mb-1">SIZE OPTIONS</label>
-                <div className="flex flex-wrap items-center gap-2">
-                  {(form.sizes ?? []).map((size, i) => (
-                    <span
-                      key={`${size}-${i}`}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#B8860B]/15 border border-[#B8860B]/50 text-[#B8860B] rounded-xs"
-                    >
-                      {size}
-                      <button
-                        type="button"
-                        title={`Remove size ${size}`}
-                        onClick={() => setForm(f => ({ ...f, sizes: (f.sizes ?? []).filter((_, j) => j !== i) }))}
-                        className="text-[#996515] hover:text-red-700"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </span>
-                  ))}
-                  <input
-                    type="text"
-                    value={sizeInput}
-                    onChange={e => setSizeInput(e.target.value)}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter' || e.key === ',') {
-                        e.preventDefault();
-                        addSize();
-                      }
-                    }}
-                    placeholder="Type a size and press Enter"
-                    className="flex-1 min-w-44 bg-[#FBF9F5] border border-[#EAE5D9] p-2.5 rounded-xs focus:border-[#B8860B] focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={addSize}
-                    className="px-3 py-2.5 border border-[#B8860B]/60 text-[#996515] hover:text-[#B8860B] hover:border-[#B8860B] rounded-xs uppercase tracking-wider text-[10px]"
-                  >
-                    Add
-                  </button>
-                </div>
-                <p className="mt-1.5 text-[10px] text-[#6B7280]">
-                  Customers pick one of these on the product page, and their choice appears on the order.
-                  Leave empty if the piece has no sizes.
-                </p>
-              </div>
-
-              {/* Measurements */}
-              <div>
-                <label className="text-[#996515] block mb-1">DIMENSIONS (OPTIONAL)</label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {(['length', 'height', 'width'] as const).map(key => (
-                    <div key={key}>
-                      <span className="block mb-1 text-[10px] uppercase tracking-wider text-[#6B7280]">{key}</span>
-                      <input
-                        type="number"
-                        min="0"
-                        step="any"
-                        value={form.specifications?.dimensions?.[key] ?? ''}
-                        onChange={e => setDimension({ [key]: e.target.value })}
-                        placeholder="e.g. 2.5"
-                        className="w-full bg-[#FBF9F5] border border-[#EAE5D9] p-2.5 rounded-xs focus:border-[#B8860B] focus:outline-none"
-                      />
-                    </div>
-                  ))}
-                  <div>
-                    <span className="block mb-1 text-[10px] uppercase tracking-wider text-[#6B7280]">Unit</span>
-                    <select
-                      value={form.specifications?.dimensions?.unit ?? 'cm'}
-                      onChange={e => setDimension({ unit: e.target.value as 'cm' | 'mm' | 'in' })}
-                      className="w-full bg-[#FBF9F5] border border-[#EAE5D9] p-2.5 rounded-xs text-[#18181B]"
-                    >
-                      <option value="cm">cm</option>
-                      <option value="mm">mm</option>
-                      <option value="in">inch</option>
-                    </select>
-                  </div>
-                </div>
-                <p className="mt-1.5 text-[10px] text-[#6B7280]">
-                  Shown under Specifications on the product page. Fill in only the ones that apply; leave all
-                  blank for a piece with no measurements.
-                </p>
-              </div>
 
               {!perColour && (
               <>
@@ -1521,6 +1503,202 @@ export const ProductsPage: React.FC<{
               </div>
 
               {/* SEO section */}
+              {/* Everything a piece can do without. Opens by itself when the product
+                  already uses any of it, so nothing filled in is ever hidden. */}
+              <div className="border border-[#EAE5D9] rounded-xs">
+                <button
+                  type="button"
+                  onClick={() => setMoreOpen(o => !o)}
+                  className="w-full flex items-center justify-between p-3 text-[#996515] hover:text-[#B8860B]"
+                >
+                  <span className="uppercase tracking-wider">
+                    More details
+                    <span className="ml-2 normal-case tracking-normal text-[10px] text-[#6B7280]">
+                      colour, sizes, measurements, Google listing. Optional.
+                    </span>
+                  </span>
+                  <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${moreOpen ? 'rotate-180' : ''}`} />
+                </button>
+                {moreOpen && (
+                  <div className="p-4 pt-3 space-y-4 border-t border-[#EAE5D9]">
+              {/* Colour, and the thread to the same design in other colours */}
+              {!perColour && (
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-[#996515] block mb-1">COLOUR</label>
+                  <input
+                    type="text"
+                    list="colour-names"
+                    value={form.colourName ?? ''}
+                    onChange={e => setForm(f => ({ ...f, colourName: e.target.value }))}
+                    placeholder="Rose Gold"
+                    className="w-full bg-[#FBF9F5] border border-[#EAE5D9] p-2.5 rounded-xs focus:border-[#B8860B] focus:outline-none"
+                  />
+                  <datalist id="colour-names">
+                    {colourNames.map(c => <option key={c} value={c} />)}
+                  </datalist>
+                  <p className="mt-1.5 text-[10px] text-[#6B7280]">
+                    What this one is called. Leave empty if the piece has only one colour.
+                  </p>
+
+                  {/* The dot on the product page. Left on automatic it is worked out
+                      from the name above; picking a shade here is exact, and is the
+                      way to be sure for a name the website has never heard of. */}
+                  <div className="mt-3 flex items-center gap-3">
+                    <span
+                      className="w-7 h-7 rounded-full border border-[#EAE5D9] shrink-0"
+                      style={{ background: form.colourHex || '#B9B2A4' }}
+                      title={form.colourHex ? form.colourHex : 'Automatic'}
+                    />
+                    {form.colourHex ? (
+                      <>
+                        <input
+                          type="color"
+                          value={form.colourHex}
+                          onChange={e => setForm(f => ({ ...f, colourHex: e.target.value.toUpperCase() }))}
+                          className="h-8 w-12 p-0 border border-[#EAE5D9] rounded-xs bg-transparent cursor-pointer"
+                          aria-label="Swatch colour"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setForm(f => ({ ...f, colourHex: '' }))}
+                          className="text-[10px] uppercase tracking-wider text-[#6B7280] hover:text-[#18181B] underline"
+                        >
+                          Use automatic
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setForm(f => ({ ...f, colourHex: '#C8A24B' }))}
+                        className="text-[10px] uppercase tracking-wider text-[#996515] hover:text-[#18181B] underline"
+                      >
+                        Choose the exact shade
+                      </button>
+                    )}
+                  </div>
+                  <p className="mt-1.5 text-[10px] text-[#6B7280]">
+                    {form.colourHex
+                      ? 'This exact shade is shown on the website.'
+                      : 'Automatic: the website guesses the shade from the name.'}
+                  </p>
+                </div>
+
+                <div>
+                  <label className="text-[#996515] block mb-1">COLOUR GROUP</label>
+                  <input
+                    type="text"
+                    list="colour-groups"
+                    value={form.colourGroup ?? ''}
+                    onChange={e => setForm(f => ({ ...f, colourGroup: e.target.value }))}
+                    placeholder="Pick from the list, e.g. butterfly stud"
+                    className="w-full bg-[#FBF9F5] border border-[#EAE5D9] p-2.5 rounded-xs focus:border-[#B8860B] focus:outline-none"
+                  />
+                  <p className="mt-1.5 text-[10px] text-[#6B7280]">
+                    Links this piece to the same design in other colours. Pick an existing group from the list
+                    (it shows the colours already in it). Made for you when you add colours in the Colours box.
+                  </p>
+                  <datalist id="colour-groups">
+                    {colourGroups.map(([g, names]) => (
+                      <option key={g} value={g}>{names.slice(0, 4).join(', ')}{names.length > 4 ? '…' : ''}</option>
+                    ))}
+                  </datalist>
+                  {form.colourGroup && colourNames.some(c => c.toLowerCase() === form.colourGroup!.trim().toLowerCase()) && (
+                    <p className="mt-1 text-[10px] text-red-700">
+                      "{form.colourGroup}" is a colour, not a design. This would join every piece in that colour together.
+                    </p>
+                  )}
+                  {form.colourGroup && !colourGroups.some(([g]) => g === form.colourGroup!.trim()) && (
+                    <p className="mt-1 text-[10px] text-amber-700">New group: no other piece is in it yet. Check the spelling.</p>
+                  )}
+                </div>
+              </div>
+              )}
+
+              {/* Sizes */}
+              <div>
+                <label className="text-[#996515] block mb-1">SIZE OPTIONS</label>
+                <div className="flex flex-wrap items-center gap-2">
+                  {(form.sizes ?? []).map((size, i) => (
+                    <span
+                      key={`${size}-${i}`}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#B8860B]/15 border border-[#B8860B]/50 text-[#B8860B] rounded-xs"
+                    >
+                      {size}
+                      <button
+                        type="button"
+                        title={`Remove size ${size}`}
+                        onClick={() => setForm(f => ({ ...f, sizes: (f.sizes ?? []).filter((_, j) => j !== i) }))}
+                        className="text-[#996515] hover:text-red-700"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ))}
+                  <input
+                    type="text"
+                    value={sizeInput}
+                    onChange={e => setSizeInput(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' || e.key === ',') {
+                        e.preventDefault();
+                        addSize();
+                      }
+                    }}
+                    placeholder="Type a size and press Enter"
+                    className="flex-1 min-w-44 bg-[#FBF9F5] border border-[#EAE5D9] p-2.5 rounded-xs focus:border-[#B8860B] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={addSize}
+                    className="px-3 py-2.5 border border-[#B8860B]/60 text-[#996515] hover:text-[#B8860B] hover:border-[#B8860B] rounded-xs uppercase tracking-wider text-[10px]"
+                  >
+                    Add
+                  </button>
+                </div>
+                <p className="mt-1.5 text-[10px] text-[#6B7280]">
+                  Customers pick one of these on the product page, and their choice appears on the order.
+                  Leave empty if the piece has no sizes.
+                </p>
+              </div>
+
+              {/* Measurements */}
+              <div>
+                <label className="text-[#996515] block mb-1">DIMENSIONS (OPTIONAL)</label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {(['length', 'height', 'width'] as const).map(key => (
+                    <div key={key}>
+                      <span className="block mb-1 text-[10px] uppercase tracking-wider text-[#6B7280]">{key}</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={form.specifications?.dimensions?.[key] ?? ''}
+                        onChange={e => setDimension({ [key]: e.target.value })}
+                        placeholder="e.g. 2.5"
+                        className="w-full bg-[#FBF9F5] border border-[#EAE5D9] p-2.5 rounded-xs focus:border-[#B8860B] focus:outline-none"
+                      />
+                    </div>
+                  ))}
+                  <div>
+                    <span className="block mb-1 text-[10px] uppercase tracking-wider text-[#6B7280]">Unit</span>
+                    <select
+                      value={form.specifications?.dimensions?.unit ?? 'cm'}
+                      onChange={e => setDimension({ unit: e.target.value as 'cm' | 'mm' | 'in' })}
+                      className="w-full bg-[#FBF9F5] border border-[#EAE5D9] p-2.5 rounded-xs text-[#18181B]"
+                    >
+                      <option value="cm">cm</option>
+                      <option value="mm">mm</option>
+                      <option value="in">inch</option>
+                    </select>
+                  </div>
+                </div>
+                <p className="mt-1.5 text-[10px] text-[#6B7280]">
+                  Shown under Specifications on the product page. Fill in only the ones that apply; leave all
+                  blank for a piece with no measurements.
+                </p>
+              </div>
+
               <div className="border border-[#EAE5D9] rounded-xs">
                 <button
                   type="button"
@@ -1529,7 +1707,8 @@ export const ProductsPage: React.FC<{
                 >
                   <span className="flex items-center gap-2 uppercase tracking-wider">
                     <Globe className="w-4 h-4" />
-                    Search Engine Listing (SEO)
+                    Google listing (SEO)
+                    <span className="normal-case tracking-normal text-[10px] text-[#6B7280]">automatic, change only if you want</span>
                   </span>
                   <ChevronDown className={`w-4 h-4 transition-transform ${seoOpen ? 'rotate-180' : ''}`} />
                 </button>
@@ -1542,7 +1721,7 @@ export const ProductsPage: React.FC<{
                       <p className="text-[#1A73E8] text-sm leading-snug line-clamp-1">
                         {form.seoTitle || (form.name ? `${form.name} | AL-KAIFF` : 'Product Name | AL-KAIFF')}
                       </p>
-                      <p className="text-emerald-700 text-[10px]">al-kaiff.com › product › {form.name?.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'your-product'}</p>
+                      <p className="text-emerald-700 text-[10px]">alkaif.in › products › {form.slug || form.name?.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'your-product'}</p>
                       <p className="text-[#6B7280] text-[11px] leading-snug line-clamp-2">
                         {form.seoDescription || form.description || 'Add a meta description to control how this product appears in Google search results.'}
                       </p>
@@ -1603,48 +1782,8 @@ export const ProductsPage: React.FC<{
                 )}
               </div>
 
-              {/* Quantity. Two different things that both get called that:
-                  how many are on the shelf, and what is in each box. */}
-              <div className="grid grid-cols-2 gap-4">
-                {!perColour && (
-                <div>
-                  <label className="text-[#996515] block mb-1">STOCK QUANTITY</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={form.stockQuantity ?? ''}
-                    placeholder="Leave blank — not counted"
-                    onChange={e =>
-                      setForm({
-                        ...form,
-                        stockQuantity: e.target.value === '' ? null : Math.max(0, Number(e.target.value)),
-                      })
-                    }
-                    className="w-full bg-[#FBF9F5] border border-[#EAE5D9] p-2.5 rounded-xs placeholder:text-[#6B7280]/50 focus:border-[#B8860B] focus:outline-none"
-                  />
-                  <p className="mt-1 text-[10px] text-[#6B7280]">
-                    {form.stockQuantity === null || form.stockQuantity === undefined
-                      ? 'Not counted: sells until you mark it out of stock.'
-                      : form.stockQuantity === 0
-                        ? 'Shows as sold out.'
-                        : `Shown to customers; "only ${form.stockQuantity} left" at ${form.lowStockThreshold ?? 3} or fewer.`}
-                  </p>
-                </div>
+                                </div>
                 )}
-                <div>
-                  <label className="text-[#996515] block mb-1">NET QUANTITY</label>
-                  <input
-                    type="text"
-                    maxLength={60}
-                    value={form.netQuantity ?? ''}
-                    placeholder="1 pair · Set of 4 · 50 ml"
-                    onChange={e => setForm({ ...form, netQuantity: e.target.value })}
-                    className="w-full bg-[#FBF9F5] border border-[#EAE5D9] p-2.5 rounded-xs placeholder:text-[#6B7280]/50 focus:border-[#B8860B] focus:outline-none"
-                  />
-                  <p className="mt-1 text-[10px] text-[#6B7280]">
-                    What is in the box. Listings are required to state it.
-                  </p>
-                </div>
               </div>
 
               <div className="flex gap-6 text-[#996515]">

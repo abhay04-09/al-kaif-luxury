@@ -1,5 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { DollarSign, ShoppingBag, Package, Mail, Plus, ArrowRight, FolderTree, Star } from 'lucide-react';
+import {
+  DollarSign, ShoppingBag, Package, Mail, Plus, ArrowRight, FolderTree, Star,
+  PackageOpen, Truck, Undo2, IndianRupee, MessageSquare, AlertTriangle, ImageOff, Tag, CheckCircle2,
+} from 'lucide-react';
 import { apiJson } from '../api';
 import { Order, Product } from '../types';
 import { STATUS_BADGES } from '../statuses';
@@ -53,10 +56,14 @@ function StatCard({
   );
 }
 
-export const DashboardPage: React.FC<{ onNavigate?: (tab: string) => void }> = ({ onNavigate }) => {
+/** One line of the to-do list: how many, what it means, where it opens. */
+type Todo = { count: number; label: string; hint: string; icon: React.FC<any>; tone: string; go: () => void };
+
+export const DashboardPage: React.FC<{ onNavigate?: (tab: string, hint?: string) => void }> = ({ onNavigate }) => {
   const [orders, setOrders] = useState<Order[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [subscriberCount, setSubscriberCount] = useState(0);
+  const [pendingReviews, setPendingReviews] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -64,6 +71,7 @@ export const DashboardPage: React.FC<{ onNavigate?: (tab: string) => void }> = (
       apiJson<Order[]>('/api/orders').then(setOrders),
       apiJson<Product[]>('/api/admin/products').then(setProducts),
       apiJson<any[]>('/api/newsletter').then(s => setSubscriberCount(s.length)),
+      apiJson<any[]>('/api/admin/store-reviews?status=pending').then(r => setPendingReviews(r.length)),
     ]).finally(() => setLoading(false));
   }, []);
 
@@ -74,6 +82,25 @@ export const DashboardPage: React.FC<{ onNavigate?: (tab: string) => void }> = (
   const featuredCount = products.filter(p => p.featured).length;
   const outOfStock = products.filter(p => !p.inStock).length;
 
+  // What needs doing, in the order a day goes: pack, ship, chase, tidy.
+  const count = (status: string) => orders.filter(o => o.orderStatus === status).length;
+  const lowStock = products.filter(
+    p => p.stockQuantity !== null && p.stockQuantity !== undefined && p.stockQuantity > 0 &&
+      p.stockQuantity <= (p.lowStockThreshold ?? 3)
+  ).length;
+  const todos: Todo[] = [
+    { count: count('Unfulfilled'), label: 'Orders to pack', hint: 'New orders. Pack them, then mark Fulfilled.', icon: PackageOpen, tone: 'text-amber-700', go: () => onNavigate?.('orders', 'Unfulfilled') },
+    { count: count('Fulfilled'), label: 'Packed, book the courier', hint: 'Press Ship with Shipmozo on each.', icon: Tag, tone: 'text-purple-700', go: () => onNavigate?.('orders', 'Fulfilled') },
+    { count: count('Pickup Pending'), label: 'Waiting for pickup', hint: 'The courier has not collected these yet.', icon: Truck, tone: 'text-cyan-700', go: () => onNavigate?.('orders', 'Pickup Pending') },
+    { count: orders.filter(o => o.orderStatus === 'RTO' && !o.rtoReceivedAt).length, label: 'Returns (RTO) on the way', hint: 'Press Mark received when the parcel is back.', icon: Undo2, tone: 'text-orange-700', go: () => onNavigate?.('orders', 'RTO') },
+    { count: orders.filter(o => o.orderStatus === 'Cancelled' && o.refundStatus === 'Due').length, label: 'Refunds owed', hint: 'Send the money, then mark it sent.', icon: IndianRupee, tone: 'text-red-700', go: () => onNavigate?.('orders', 'Cancelled') },
+    { count: pendingReviews, label: 'Reviews to approve', hint: 'Not on the website until you approve.', icon: MessageSquare, tone: 'text-[#996515]', go: () => onNavigate?.('reviews') },
+    { count: lowStock, label: 'Products running low', hint: 'Restock before they sell out.', icon: AlertTriangle, tone: 'text-amber-700', go: () => onNavigate?.('products', 'low') },
+    { count: outOfStock, label: 'Products out of stock', hint: 'Shown as sold out on the website.', icon: Package, tone: 'text-red-700', go: () => onNavigate?.('products', 'out') },
+    { count: products.filter(p => !p.image).length, label: 'Products without a photo', hint: 'Hidden from the website until a photo is added.', icon: ImageOff, tone: 'text-[#6B7280]', go: () => onNavigate?.('products', 'nophoto') },
+  ];
+  const open = todos.filter(t => t.count > 0);
+
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -83,7 +110,7 @@ export const DashboardPage: React.FC<{ onNavigate?: (tab: string) => void }> = (
         </div>
         <div className="flex gap-2">
           <button
-            onClick={() => onNavigate?.('products')}
+            onClick={() => onNavigate?.('products', 'new')}
             className="px-4 py-2.5 bg-[#B8860B] text-black text-xs font-semibold uppercase tracking-wider rounded-xs hover:bg-[#D19A1C] flex items-center gap-2"
           >
             <Plus className="w-4 h-4" />
@@ -98,6 +125,43 @@ export const DashboardPage: React.FC<{ onNavigate?: (tab: string) => void }> = (
           </button>
         </div>
       </div>
+
+      {/* Today's work: everything that is waiting on someone in the shop. */}
+      <section className="border border-[#EAE5D9] rounded-xs bg-white">
+        <h2 className="px-5 pt-4 pb-2 text-xs uppercase tracking-widest text-[#996515]">To do today</h2>
+        {loading ? (
+          <div className="px-5 pb-5 grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-14" />)}
+          </div>
+        ) : open.length === 0 ? (
+          <p className="px-5 pb-5 text-sm text-emerald-700 flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4" /> Nothing waiting. All caught up.
+          </p>
+        ) : (
+          <div className="px-5 pb-5 grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {open.map(t => {
+              const Icon = t.icon;
+              return (
+                <button
+                  key={t.label}
+                  onClick={t.go}
+                  className="text-left p-3 border border-[#EAE5D9] rounded-xs hover:border-[#B8860B] hover:bg-[#FBF9F5] transition-colors duration-150 flex items-start gap-3"
+                >
+                  <Icon className={`w-5 h-5 mt-0.5 shrink-0 ${t.tone}`} />
+                  <span className="min-w-0">
+                    <span className="flex items-baseline gap-2">
+                      <span className={`font-serif text-2xl ${t.tone}`}>{t.count}</span>
+                      <span className="text-xs font-medium text-[#18181B]">{t.label}</span>
+                    </span>
+                    <span className="block text-[10px] text-[#6B7280]">{t.hint}</span>
+                  </span>
+                  <ArrowRight className="w-3.5 h-3.5 ml-auto mt-1 text-[#B8860B] shrink-0" />
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       {/* Stat cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">

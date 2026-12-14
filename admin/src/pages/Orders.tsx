@@ -37,16 +37,17 @@ function Skeleton({ className }: { className?: string }) {
   return <div className={`animate-pulse bg-[#F0ECE4] rounded ${className}`} />;
 }
 
-export const OrdersPage: React.FC = () => {
+/** initialStatus: open already filtered, e.g. from the dashboard's to-do list. */
+export const OrdersPage: React.FC<{ initialStatus?: string }> = ({ initialStatus }) => {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<string>(initialStatus ?? 'all');
   const [channelFilter, setChannelFilter] = useState<string>('all');
   // Cancelled orders are a different job from live ones — they are chased for
   // refunds, not packed — so they get their own list rather than sitting in the
   // middle of the queue where they are scrolled past.
-  const [view, setView] = useState<'active' | 'cancelled' | 'all'>('active');
+  const [view, setView] = useState<'active' | 'cancelled' | 'all'>(initialStatus === 'Cancelled' ? 'cancelled' : 'active');
 
   const refresh = () =>
     apiJson<Order[]>('/api/orders')
