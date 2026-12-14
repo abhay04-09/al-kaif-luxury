@@ -23,22 +23,47 @@ import { GUIDES } from './guides';
 
 type Tab = 'dashboard' | 'products' | 'archived' | 'categories' | 'collections' | 'marketplace' | 'coupons' | 'orders' | 'pricing' | 'offers' | 'combos' | 'customers' | 'reviews' | 'subscribers' | 'settings';
 
-const NAV: { id: Tab; label: string; icon: React.FC<any> }[] = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'products', label: 'Products', icon: Package },
-  { id: 'archived', label: 'Archived', icon: Archive },
-  { id: 'categories', label: 'Categories', icon: FolderTree },
-  { id: 'collections', label: 'Collections', icon: LayoutGrid },
-  { id: 'pricing', label: 'Bulk Pricing', icon: IndianRupee },
-  { id: 'offers', label: 'Offers', icon: Percent },
-  { id: 'combos', label: 'Combo Offers', icon: Layers },
-  { id: 'coupons', label: 'Coupons', icon: TicketPercent },
-  { id: 'orders', label: 'Orders', icon: ShoppingBag },
-  { id: 'marketplace', label: 'Marketplace Orders', icon: Store },
-  { id: 'customers', label: 'Customers', icon: Users },
-  { id: 'reviews', label: 'Reviews', icon: Star },
-  { id: 'subscribers', label: 'Subscribers', icon: Mail },
-  { id: 'settings', label: 'Settings', icon: SlidersHorizontal },
+/**
+ * The menu, in five groups by job: what is sold, what it costs, what was
+ * ordered, who bought it, and the shop's settings. The dashboard sits above
+ * them all.
+ */
+const NAV_GROUPS: { title: string | null; items: { id: Tab; label: string; icon: React.FC<any> }[] }[] = [
+  { title: null, items: [{ id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard }] },
+  {
+    title: 'Catalogue',
+    items: [
+      { id: 'products', label: 'Products', icon: Package },
+      { id: 'categories', label: 'Categories', icon: FolderTree },
+      { id: 'collections', label: 'Collections', icon: LayoutGrid },
+      { id: 'archived', label: 'Archived', icon: Archive },
+    ],
+  },
+  {
+    title: 'Discounts',
+    items: [
+      { id: 'offers', label: 'Offers', icon: Percent },
+      { id: 'combos', label: 'Combo Offers', icon: Layers },
+      { id: 'coupons', label: 'Coupons', icon: TicketPercent },
+      { id: 'pricing', label: 'Bulk Pricing', icon: IndianRupee },
+    ],
+  },
+  {
+    title: 'Orders',
+    items: [
+      { id: 'orders', label: 'Orders', icon: ShoppingBag },
+      { id: 'marketplace', label: 'Marketplace Orders', icon: Store },
+    ],
+  },
+  {
+    title: 'Customers',
+    items: [
+      { id: 'customers', label: 'Customers', icon: Users },
+      { id: 'reviews', label: 'Reviews', icon: Star },
+      { id: 'subscribers', label: 'Newsletter', icon: Mail },
+    ],
+  },
+  { title: 'Settings', items: [{ id: 'settings', label: 'Settings', icon: SlidersHorizontal }] },
 ];
 
 export const App: React.FC = () => {
@@ -49,6 +74,8 @@ export const App: React.FC = () => {
   const [editRequest, setEditRequest] = useState<string | null>(
     () => new URLSearchParams(window.location.search).get('edit')
   );
+  // What the dashboard's to-do list asked the next page to show first.
+  const [pageHint, setPageHint] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>(() =>
     new URLSearchParams(window.location.search).get('edit') ? 'products' : 'dashboard'
   );
@@ -128,14 +155,19 @@ export const App: React.FC = () => {
           <span className="text-[10px] uppercase tracking-[0.25em] text-[#996515]">Admin Panel</span>
         </div>
 
-        <nav className="flex-1 p-3 space-y-1">
-          {NAV.map(item => {
+        <nav className="flex-1 p-3 space-y-3 overflow-y-auto">
+          {NAV_GROUPS.map(group => (
+            <div key={group.title ?? 'top'} className="space-y-0.5">
+              {group.title && (
+                <p className="px-4 pt-1 pb-1 text-[9px] uppercase tracking-[0.25em] text-[#996515]/70">{group.title}</p>
+              )}
+          {group.items.map(item => {
             const Icon = item.icon;
             return (
               <button
                 key={item.id}
-                onClick={() => setTab(item.id)}
-                className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xs text-xs uppercase tracking-wider transition-colors ${
+                onClick={() => { setPageHint(null); setTab(item.id); }}
+                className={`w-full flex items-center gap-3 px-4 py-2 rounded-xs text-xs uppercase tracking-wider transition-colors ${
                   tab === item.id
                     ? 'bg-[#B8860B] text-black font-semibold'
                     : 'text-[#6B7280] hover:text-[#18181B] hover:bg-[#F5F2EB]'
@@ -146,6 +178,8 @@ export const App: React.FC = () => {
               </button>
             );
           })}
+            </div>
+          ))}
         </nav>
 
         <div className="p-4 border-t border-[#EAE5D9] space-y-3">
@@ -166,14 +200,16 @@ export const App: React.FC = () => {
       {/* Main content */}
       <main className="flex-1 p-6 pt-12 md:p-10 md:pt-12 overflow-x-hidden">
         <GuidePanel key={`guide-${tab}`} guide={GUIDES[tab]} />
-        {tab === 'dashboard' && <DashboardPage onNavigate={t => setTab(t as Tab)} />}
+        {tab === 'dashboard' && <DashboardPage onNavigate={(t, hint) => { setPageHint(hint ?? null); setTab(t as Tab); }} />}
         {tab === 'products' && <ProductsPage
             key="live"
             openId={editRequest}
             newInCollection={newInCollection}
+            initialFilter={pageHint as any}
             onOpened={() => {
               setEditRequest(null);
               setNewInCollection(null);
+              setPageHint(null);
               window.history.replaceState(null, '', window.location.pathname);
             }}
           />}
@@ -185,7 +221,7 @@ export const App: React.FC = () => {
         {tab === 'pricing' && <PricingPage />}
         {tab === 'offers' && <OffersPage />}
         {tab === 'combos' && <CombosPage />}
-        {tab === 'orders' && <OrdersPage />}
+        {tab === 'orders' && <OrdersPage initialStatus={pageHint ?? undefined} />}
         {tab === 'customers' && <CustomersPage />}
         {tab === 'reviews' && <ReviewsPage />}
         {tab === 'subscribers' && <SubscribersPage />}

@@ -21,43 +21,39 @@ export type Guide = {
 export const GUIDES = {
   dashboard: {
     title: 'Dashboard',
-    about: 'A quick look at how the shop is doing. Nothing can be changed here.',
+    about: 'Start every day here: the "To do today" box shows everything waiting on someone.',
     sections: [
       {
-        title: 'Buttons at the top',
+        title: 'To do today',
         items: [
-          'Add Product — takes you to the Products page. Press Add Product there to open the form.',
-          'Categories — takes you to the Categories page.',
+          'Each box is one job, with how many are waiting. Click it to open that list already filtered.',
+          'Orders to pack — new orders. Pack them, then mark Fulfilled.',
+          'Packed, book the courier — press Ship with Shipmozo on each.',
+          'Waiting for pickup — the courier has not collected them yet.',
+          'Returns (RTO) on the way — press Mark received when the parcel is back. Stock returns then.',
+          'Refunds owed — cancelled orders that were paid. Send the money, then mark it sent.',
+          'Reviews to approve, products running low, out of stock, and products without a photo.',
+          'When nothing is waiting it says "All caught up". Boxes with nothing in them are hidden.',
         ],
       },
       {
         title: 'The four boxes',
         items: [
-          'Paid Revenue — the total of all orders whose payment is marked Paid, and how many there are. It covers all time, not only today.',
-          'Orders — every order ever placed. "Awaiting action" counts orders still marked Placed.',
-          'Products — pieces in the shop, with the number out of stock. If none are out of stock it shows the number of featured pieces.',
+          'Paid Revenue — the total of all orders whose payment is marked Paid. It covers all time, not only today.',
+          'Orders — every order ever placed, and how many are Unfulfilled.',
+          'Products — pieces in the shop, with the number out of stock.',
           'Subscribers — people who joined the newsletter.',
         ],
       },
       {
         title: 'Lists',
         items: [
-          'Latest Orders — the six newest orders with their status and amount. "View all" opens the Orders page.',
-          'Featured Pieces — up to five products marked with a star. Add or remove the star on the Products page.',
-        ],
-      },
-      {
-        title: 'Start of the day',
-        steps: true,
-        items: [
-          'Look at "awaiting action" under Orders.',
-          'Open Orders and accept the new ones.',
-          'Open Products and check "Running low" and "Out of stock".',
+          'Latest Orders — the six newest orders. "View all" opens the Orders page.',
+          'Featured Pieces — up to five products marked with a star.',
         ],
       },
     ],
   },
-
   products: {
     title: 'Products',
     about: 'All pieces on sale. Add new ones, change details, and keep stock correct.',
@@ -89,6 +85,16 @@ export const GUIDES = {
         ],
       },
       {
+        title: 'Change many products at once',
+        steps: true,
+        items: [
+          'Tick the box at the start of each row, or the box in the header for the whole page.',
+          '"Tick all matching the filters" ticks every product that fits your search and filters, on all pages.',
+          'Choose: Add to collection, Change category, Featured, Not featured, or Archive.',
+          'Wait for the message saying how many were done. Ticks are cleared after.',
+        ],
+      },
+      {
         title: 'How to add a product',
         steps: true,
         items: [
@@ -116,16 +122,19 @@ export const GUIDES = {
       {
         title: 'The product form',
         items: [
+          'The form is in three parts: the must-haves at the top (name, code, category, price, stock, photos), then the description, then "More details", which is optional and folded away.',
+          'Sub-category — must be chosen when the category has sub-categories. Offers and combos work by sub-category.',
+          'Price check — under the prices, shows what a customer really pays: the offer running on this piece, the combos it can be picked in, and which coupons work on it.',
           'Subtitle / Materials — a short line under the name.',
           'SKU / Product code — your own code. Leave blank and one is made for you.',
           'Selling price — what the customer pays. The class (Classic, Standard, Premium) is set from this price automatically.',
           'MRP — optional higher price shown crossed out with a discount badge. It must be more than the selling price.',
           'Colour — the name of this piece\'s colour. "Choose the exact shade" sets the colour dot yourself.',
-          'Colour group — filled automatically when you use the Colours box. Leave it alone. Never type a colour name here.',
+          'Colour group (in More details) — pick an existing group from the list to link this piece to the same design in other colours. Red text warns if you typed a colour instead of a design.',
           'Size options — type a size and press Enter. Customers must choose one.',
           'Dimensions — optional length, height and width.',
           'Photos — upload, drag a picture in, paste with Ctrl+V, or paste a picture link. The red cross removes a photo.',
-          'Search Engine Listing (SEO) — optional title, description and keywords for Google.',
+          'Google listing (SEO, in More details) — made automatically from the name and description. Type only to change it.',
           'Stock quantity — how many you have. Blank means not counted. 0 shows as sold out.',
           'Net quantity — what is in the box, for example "1 pair" or "Set of 4".',
           'In Stock / Featured / New Arrival — tick boxes.',
