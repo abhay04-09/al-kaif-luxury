@@ -51,9 +51,10 @@ export default function TermsPage() {
             "An order is confirmed when you receive our confirmation by SMS, email or WhatsApp.",
             "Each order is prepared for you as soon as it is placed, so orders cannot be cancelled once confirmed. Please check your cart, size and address before paying.",
             <>
-              All sales are final. We do not offer returns or exchanges, except a free
-              replacement for items that arrive damaged, defective or wrong, as set out
-              in our{" "}
+              We do not take back pieces for a change of mind. A piece is replaced or
+              exchanged only if it arrives damaged or wrong, or has a size issue, reported
+              within 7 days of delivery with proper proof; refunds are made only after the
+              product is received and verified, as set out in our{" "}
               <Link className={link} href="/refund-policy">
                 Return &amp; Refund Policy
               </Link>

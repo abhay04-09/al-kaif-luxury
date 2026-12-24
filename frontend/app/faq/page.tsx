@@ -162,10 +162,11 @@ const SECTIONS: { title: string; icon: React.ElementType; items: QA[] }[] = [
         question: "Can I return a piece I have changed my mind about?",
         answer: (
           <>
-            No. All sales are final, so we cannot take back a piece for a change of
-            mind, size or style. If a piece arrives damaged, wrong or missing, tell
-            us within 24 hours of delivery with an unboxing video and we will replace
-            it free. Please read the{" "}
+            No, we cannot take back a piece for a change of mind or style. If a piece
+            arrives damaged, you receive the wrong product, or there is a size issue,
+            tell us within 7 days of delivery with proper proof (an unboxing video for
+            damaged or wrong items) and we will replace or exchange it. Refunds are made
+            only after we receive and verify the product. Please read the{" "}
             <Link
               className="text-gold-light underline-offset-4 hover:underline"
               href="/refund-policy"

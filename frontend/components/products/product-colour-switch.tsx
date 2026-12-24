@@ -20,6 +20,9 @@ import { ShareButton } from "@/components/products/share-button";
 import { formatPrice } from "@/lib/products";
 import type { Product } from "@/types/product";
 
+/** Pictures added to the end of every product's gallery; files in public/products-common. */
+const COMMON_IMAGES = ["/products-common/al-kaif-promise.webp", "/products-common/al-kaif-trust-portrait.webp"];
+
 /**
  * The top of a product page, with its colours switched in place.
  *
@@ -58,7 +61,9 @@ export function ProductColourSwitch({
 
   // The main image may be updated independently from an existing gallery.
   // Always render it first so the product page matches the catalogue card.
-  const productImages = [...new Set([product.image, ...product.gallery])];
+  // Every product ends with the same two pictures: the AL-KAIF promise and
+  // the brand banner, shown after the piece's own photographs.
+  const productImages = [...new Set([product.image, ...product.gallery, ...COMMON_IMAGES].filter(Boolean))];
 
   return (
     <>

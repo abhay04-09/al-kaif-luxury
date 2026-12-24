@@ -6,45 +6,50 @@ export const metadata = {
   alternates: { canonical: "/refund-policy" },
   title: "Return & Refund Policy | AL-KAIF Artificial Jewellery & Perfumes",
   description:
-    "All AL-KAIF sales are final. Damaged, wrong or missing items are replaced free if reported within 24 hours of delivery with an unboxing video."
+    "Damaged or wrong items, and size issues, can be replaced or exchanged within 7 days of delivery with proper proof. Refunds are made only after the item is received and verified."
 };
 
 const link = "text-gold-light underline-offset-4 hover:underline";
-const within = `${legal.claimWindowHours} hours of delivery`;
+const within = `${legal.claimWindowDays} days of delivery`;
 
 export default function RefundPolicyPage() {
   return (
     <LegalPage
       eyebrow="Legal"
       title="Return & Refund Policy"
-      summary={`Every AL-KAIF piece is checked and packed by hand before it leaves us, so all sales are final: we do not accept returns or exchanges. If your piece arrives damaged, wrong or incomplete, tell us within ${within} with an unboxing video, and we will make it right at no cost to you.`}
+      summary={`Every AL-KAIF piece is checked and packed by hand before it leaves us. We replace or exchange a piece only if it arrives damaged, you receive the wrong product, or there is a size issue, and you tell us within ${within} with proper proof. We do not take pieces back for a change of mind. A refund is made only after we have received the product back and verified it.`}
     >
-      <Section title="1. What you can return or exchange">
+      <Section title="1. When we replace or exchange">
         <Table
           head={["Situation", "Report within", "You get"]}
           rows={[
-            ["Damaged, broken or defective item", within, "Free replacement, or full refund if out of stock"],
-            ["Wrong item or wrong colour sent", within, "Free replacement, or full refund"],
+            ["Damaged, broken or defective item", within, "Free replacement or exchange; a refund if neither is possible"],
+            ["Wrong item or wrong colour sent", within, "Free replacement or exchange; a refund if neither is possible"],
+            ["Size issue (the piece does not fit)", within, "Exchange for another size, subject to stock"],
             ["Item missing from the parcel", within, "The missing item, or a refund for it"]
           ]}
         />
       </Section>
 
-      <Section title="2. Unboxing video is required">
+      <Section title="2. Proper proof is required">
         <p>
           For damaged, wrong or missing-item claims, please send one continuous video
           that starts with the sealed parcel and the shipping label visible, and shows
           the full opening without cuts. Claims without this video may not be
           accepted.
         </p>
+        <p>
+          For a size issue, send photos of the piece showing it is unused and in its
+          original packaging with tags.
+        </p>
       </Section>
 
       <Section title="3. Conditions">
         <p>
           Because jewellery is a personal, hygiene-sensitive product, we are unable to
-          take back pieces for a change of mind, size or style. We kindly ask you to
-          check the product details, size and photos before ordering. Replacement
-          claims are also not possible for items that are:
+          take back pieces for a change of mind or style. We kindly ask you to check
+          the product details, size and photos before ordering. Replacement and
+          exchange claims are also not possible for items that are:
         </p>
         <List
           items={[
@@ -96,8 +101,10 @@ export default function RefundPolicyPage() {
           ]}
         />
         <p>
-          A refund is given only when a damaged, defective or wrong item cannot be
-          replaced. In that case, the shipping and COD fees are refunded too.
+          A refund is made only after we have received the product back and our team
+          has verified it, and only when a damaged, defective or wrong item cannot be
+          replaced or exchanged. In that case, the shipping and COD fees are refunded
+          too.
         </p>
       </Section>
 
