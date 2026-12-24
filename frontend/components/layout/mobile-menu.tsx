@@ -99,10 +99,12 @@ export function MobileMenu({ open, onClose, isAdmin, isLoggedIn }: MobileMenuPro
             >
               <span className="flex flex-wrap items-center gap-3">
                 {child.name}
-                <GenderFigures genders={child.genders ?? []} />
                 {badges[child.id] ? <span className="offer-badge">{badges[child.id]}</span> : null}
               </span>
-              <span className="text-brand-muted">{child.count}</span>
+              <span className="flex items-center gap-3">
+                <GenderFigures genders={child.genders ?? []} />
+                <span className="text-brand-muted">{child.count}</span>
+              </span>
             </Link>
           ))
         )}

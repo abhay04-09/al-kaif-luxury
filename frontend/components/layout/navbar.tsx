@@ -208,7 +208,7 @@ export function Navbar() {
 
           {/* Desktop Navigation Links */}
           <div
-            className={`hidden shrink-0 items-center gap-4 2xl:gap-5 transition-opacity duration-200 xl:flex h-full ${
+            className={`hidden shrink-0 items-center gap-3 2xl:gap-5 transition-opacity duration-200 xl:flex h-full ${
               isSearchOpen ? "pointer-events-none opacity-0" : ""
             }`}
           >
@@ -226,7 +226,9 @@ export function Navbar() {
                     {item.label}
                     {/* Only a category gets figures; Combo Sets and Combo Offers do not. */}
                     {categoryId && categoryGenders[categoryId] ? (
-                      <GenderFigures className="h-3 w-2.5" genders={categoryGenders[categoryId]} />
+                      <span className="ml-0.5">
+                        <GenderFigures className="h-3 w-2.5" genders={categoryGenders[categoryId]} />
+                      </span>
                     ) : null}
                     {badge ? (
                       <span className="offer-badge absolute left-1/2 top-2 -translate-x-1/2">{badge}</span>
