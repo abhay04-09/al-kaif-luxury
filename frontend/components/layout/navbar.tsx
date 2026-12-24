@@ -224,7 +224,10 @@ export function Navbar() {
                     href={item.href}
                   >
                     {item.label}
-                    <GenderFigures className="h-3.5 w-3.5" genders={categoryGenders[categoryId] ?? []} />
+                    {/* Only a category gets figures; Combo Sets and Combo Offers do not. */}
+                    {categoryId && categoryGenders[categoryId] ? (
+                      <GenderFigures className="h-3.5 w-3" genders={categoryGenders[categoryId]} />
+                    ) : null}
                     {badge ? (
                       <span className="offer-badge absolute left-1/2 top-2 -translate-x-1/2">{badge}</span>
                     ) : null}
