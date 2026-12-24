@@ -181,15 +181,16 @@ export function HeroSection() {
           </button>
 
           {/* The dots sit on the banner itself, in the corner, so they take no
-              row of their own and cover none of its lettering. */}
-          <div className="absolute bottom-1.5 right-2 flex items-center gap-1.5 rounded-full bg-black/45 px-2 py-1 sm:bottom-3 sm:right-4 sm:gap-2 sm:px-3 sm:py-1.5">
+              row of their own and cover none of its lettering. Only the dots
+              take a tap; the strip around them lets it through to the banner. */}
+          <div className="pointer-events-none absolute bottom-1.5 right-2 flex items-center gap-1.5 rounded-full bg-black/45 px-2 py-1 sm:bottom-3 sm:right-4 sm:gap-2 sm:px-3 sm:py-1.5">
             {banners.map((banner, index) => (
               <button
                 key={banner.id}
                 onClick={() => goTo(index)}
                 aria-label={`Show banner ${index + 1}`}
                 aria-current={active === index}
-                className={`h-1.5 rounded-full transition-all duration-300 sm:h-2.5 ${
+                className={`pointer-events-auto h-1.5 rounded-full transition-all duration-300 sm:h-2.5 ${
                   active === index
                     ? "w-4 bg-brand-gold sm:w-7"
                     : "w-1.5 bg-white/70 hover:bg-white sm:w-2.5"
