@@ -6,6 +6,7 @@ import { SiteAnalytics } from "@/components/analytics/site-analytics";
 import { SessionProvider } from "@/components/auth/session-provider";
 import { WhatsAppButton } from "@/components/layout/whatsapp-button";
 import { SmoothScrollProvider } from "@/components/motion/smooth-scroll-provider";
+import { Snowfall } from "@/components/motion/snowfall";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { DEFAULT_SHARE_IMAGE, SITE_NAME, SITE_URL } from "@/lib/site";
 
@@ -77,6 +78,8 @@ export default function RootLayout({
           <ThemeProvider>
             <SmoothScrollProvider>{children}</SmoothScrollProvider>
             <WhatsAppButton />
+            {/* Winter snow on every page; switches itself off after its end date. */}
+            <Snowfall />
           </ThemeProvider>
         </SessionProvider>
         <SiteAnalytics />
