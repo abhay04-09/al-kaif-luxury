@@ -27,11 +27,13 @@ export function WhatsAppButton() {
 
   if (HIDDEN_ON.includes(pathname)) return null;
 
+  // The box itself lets taps through: only the bubble and the button take them,
+  // so the empty corner beside the button never blocks the page underneath.
   return (
-    <aside className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-2 pointer-events-auto select-none">
+    <aside className="pointer-events-none fixed bottom-6 right-6 z-50 flex flex-col items-end gap-2 select-none">
       {/* Speech Bubble: "How can I help you?" with Dismiss button */}
       {!isDismissed && (
-        <div className="relative flex items-center gap-2 rounded-2xl border border-gray-200 dark:border-gold/30 bg-white dark:bg-obsidian px-4 py-2.5 shadow-2xl text-xs font-medium text-gray-900 dark:text-porcelain backdrop-blur-md animate-in fade-in slide-in-from-bottom-3 duration-300">
+        <div className="pointer-events-auto relative flex items-center gap-2 rounded-2xl border border-gray-200 dark:border-gold/30 bg-white dark:bg-obsidian px-4 py-2.5 shadow-2xl text-xs font-medium text-gray-900 dark:text-porcelain backdrop-blur-md animate-in fade-in slide-in-from-bottom-3 duration-300">
           <span className="flex items-center gap-1.5 font-sans">
             <Sparkles className="h-3.5 w-3.5 text-amber-500 dark:text-gold-light animate-bounce" />
             How can I help you?
@@ -54,7 +56,7 @@ export function WhatsAppButton() {
         href="https://wa.me/917096022333?text=Hi%20AL-Kaif,%20I%20have%20a%20query"
         target="_blank"
         rel="noreferrer"
-        className="group relative flex h-14 w-14 items-center justify-center rounded-full bg-[#25D366] text-white shadow-2xl transition-all duration-300 hover:scale-110 hover:bg-[#20ba5a] focus:outline-none focus:ring-4 focus:ring-[#25D366]/40"
+        className="group pointer-events-auto relative flex h-14 w-14 items-center justify-center rounded-full bg-[#25D366] text-white shadow-2xl transition-all duration-300 hover:scale-110 hover:bg-[#20ba5a] focus:outline-none focus:ring-4 focus:ring-[#25D366]/40"
         aria-label="Contact Concierge on WhatsApp"
         title="Instant Help & WhatsApp Support"
       >
