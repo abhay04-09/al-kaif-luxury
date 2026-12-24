@@ -3,8 +3,8 @@
 import { useEffect, useRef } from "react";
 
 /**
- * Winter snowfall over the whole website: small round snowballs, fine powder
- * snow and big soft mist clouds, mixed, falling from the top of the window to the bottom.
+ * Winter snowfall over the whole website: small round snowballs, six-armed
+ * snowflakes, fine powder snow and big soft mist clouds, mixed, falling from the top of the window to the bottom.
  *
  * - It is one canvas fixed over the page that ignores the mouse and touch, so
  *   every link, button and banner underneath works exactly as before.
@@ -18,7 +18,7 @@ import { useEffect, useRef } from "react";
  */
 const SNOW_UNTIL = "2027-02-01T00:00:00+05:30";
 
-type Look = "ball" | "powder" | "mist";
+type Look = "ball" | "powder" | "mist" | "crystal";
 type Kind = {
   look: Look;
   /** Smallest and largest radius, in CSS pixels. */
@@ -31,18 +31,56 @@ type Kind = {
   share: number;
 };
 
-// Three layers, mixed: round snowballs, fine powder snow, and big soft mist
-// clouds that drift down slowly behind them.
+// Four layers, mixed: round snowballs, six-armed snowflake crystals that turn
+// as they fall, fine powder snow, and big soft mist clouds drifting behind.
 const KINDS: Kind[] = [
-  { look: "ball", radius: [3, 6], alpha: [0.92, 1], speed: [0.7, 1.4], sway: [0.4, 1], share: 0.3 },
-  { look: "powder", radius: [1.2, 2.2], alpha: [0.8, 1], speed: [0.4, 0.9], sway: [0.3, 0.9], share: 0.5 },
-  { look: "mist", radius: [30, 70], alpha: [0.45, 0.7], speed: [0.25, 0.55], sway: [1.2, 2.4], share: 0.2 }
+  { look: "ball", radius: [3, 6], alpha: [0.92, 1], speed: [0.7, 1.4], sway: [0.4, 1], share: 0.27 },
+  { look: "crystal", radius: [6, 13], alpha: [0.85, 1], speed: [0.5, 1.05], sway: [0.6, 1.4], share: 0.16 },
+  { look: "powder", radius: [1.2, 2.2], alpha: [0.8, 1], speed: [0.4, 0.9], sway: [0.3, 0.9], share: 0.41 },
+  { look: "mist", radius: [30, 70], alpha: [0.45, 0.7], speed: [0.25, 0.55], sway: [1.2, 2.4], share: 0.16 }
 ];
 
 type Flake = {
   x: number; y: number; vy: number; sway: number; phase: number; drift: number;
   kind: number; size: number; alpha: number;
+  /** Turn, for the crystals. */
+  angle: number; spin: number;
 };
+
+/** Six arms, each with two pairs of side branches and a tip, like a real snowflake. */
+function drawCrystal(ctx: CanvasRenderingContext2D, c: number, r: number) {
+  const arm = () => {
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -r);
+    for (const [at, len] of [[0.45, 0.32], [0.72, 0.22]] as const) {
+      ctx.moveTo(0, -r * at);
+      ctx.lineTo(-r * len, -r * (at + len * 0.8));
+      ctx.moveTo(0, -r * at);
+      ctx.lineTo(r * len, -r * (at + len * 0.8));
+    }
+    ctx.stroke();
+  };
+  const all = (width: number, colour: string) => {
+    ctx.save();
+    ctx.translate(c, c);
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = width;
+    ctx.lineCap = "round";
+    for (let i = 0; i < 6; i++) {
+      arm();
+      ctx.rotate(Math.PI / 3);
+    }
+    ctx.restore();
+  };
+  // A cool outline under the white, so the flake shows on cream as well.
+  all(Math.max(1.6, r * 0.2), "rgba(130, 150, 185, 0.45)");
+  all(Math.max(1, r * 0.11), "rgba(255, 255, 255, 1)");
+  ctx.fillStyle = "rgba(255, 255, 255, 1)";
+  ctx.beginPath();
+  ctx.arc(c, c, r * 0.14, 0, Math.PI * 2);
+  ctx.fill();
+}
 
 /** Drawn once at the kind's largest size, then copied smaller or larger. */
 function sprite(kind: Kind, dpr: number): HTMLCanvasElement {
@@ -66,6 +104,11 @@ function sprite(kind: Kind, dpr: number): HTMLCanvasElement {
     ctx.beginPath();
     ctx.arc(c, c, r, 0, Math.PI * 2);
     ctx.fill();
+    return canvas;
+  }
+
+  if (kind.look === "crystal") {
+    drawCrystal(ctx, c, r);
     return canvas;
   }
 
@@ -130,7 +173,9 @@ export function Snowfall() {
         drift: (Math.random() - 0.35) * 0.25,
         kind,
         size,
-        alpha: between(k.alpha)
+        alpha: between(k.alpha),
+        angle: Math.random() * Math.PI * 2,
+        spin: (Math.random() - 0.5) * 0.02
       };
     };
 
@@ -167,7 +212,16 @@ export function Snowfall() {
           const img = sprites[f.kind];
           const s = (img.width / dpr) * f.size;
           ctx.globalAlpha = f.alpha;
-          ctx.drawImage(img, f.x - s / 2, f.y - s / 2, s, s);
+          if (KINDS[f.kind].look === "crystal") {
+            f.angle += f.spin * step;
+            ctx.save();
+            ctx.translate(f.x, f.y);
+            ctx.rotate(f.angle);
+            ctx.drawImage(img, -s / 2, -s / 2, s, s);
+            ctx.restore();
+          } else {
+            ctx.drawImage(img, f.x - s / 2, f.y - s / 2, s, s);
+          }
         }
       }
       ctx.globalAlpha = 1;
