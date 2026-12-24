@@ -12,8 +12,9 @@ import {
   Heart, 
   ChevronDown
 } from "lucide-react";
-import { genderNavigation, primaryNavigation } from "@/lib/navigation";
-import { GenderIcon } from "@/components/brand/gender-icon";
+import { primaryNavigation } from "@/lib/navigation";
+import { GenderFigures } from "@/components/brand/gender-icon";
+import type { Gender } from "@/lib/gender";
 import { AlKaifMark } from "@/components/brand/al-kaif-mark";
 import { useSession } from "@/components/auth/session-provider";
 import { useCartCount } from "@/lib/use-cart-count";
@@ -37,6 +38,8 @@ export function Navbar() {
   // Which categories have a running offer, for the blinking tag on their link.
   const [badges, setBadges] = useState<Record<string, string>>({});
   const [categoryNames, setCategoryNames] = useState<Record<string, string>>({});
+  // Who each category's pieces are for, for the figures beside its name.
+  const [categoryGenders, setCategoryGenders] = useState<Record<string, Gender[]>>({});
 
   useEffect(() => {
     fetch("/api/menu")
@@ -44,10 +47,15 @@ export function Navbar() {
       .then((data) => {
         setBadges(data?.badges ?? {});
         const names: Record<string, string> = {};
+        const genders: Record<string, Gender[]> = {};
         for (const group of data?.groups ?? []) {
-          for (const child of group.children ?? []) names[child.id] = child.name;
+          for (const child of group.children ?? []) {
+            names[child.id] = child.name;
+            genders[child.id] = child.genders ?? [];
+          }
         }
         setCategoryNames(names);
+        setCategoryGenders(genders);
       })
       .catch(() => undefined);
   }, []);
@@ -205,7 +213,8 @@ export function Navbar() {
             }`}
           >
             {navigation.map((item) => {
-              const badge = badges[item.href.split("/category/")[1] ?? ""];
+              const categoryId = item.href.split("/category/")[1] ?? "";
+              const badge = badges[categoryId];
               const hasSub = Boolean(item.subItems && item.subItems.length > 0);
 
               return (
@@ -215,6 +224,7 @@ export function Navbar() {
                     href={item.href}
                   >
                     {item.label}
+                    <GenderFigures className="h-3.5 w-3.5" genders={categoryGenders[categoryId] ?? []} />
                     {badge ? (
                       <span className="offer-badge absolute left-1/2 top-2 -translate-x-1/2">{badge}</span>
                     ) : null}
@@ -242,19 +252,6 @@ export function Navbar() {
                 </div>
               );
             })}
-
-            {/* Shop by who it is for: Women and Men, with their signs. */}
-            <span aria-hidden="true" className="h-5 w-px bg-brand-border" />
-            {genderNavigation.map((item) => (
-              <Link
-                className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold uppercase tracking-wider text-brand-text transition hover:text-brand-gold"
-                href={item.href}
-                key={item.gender}
-              >
-                <GenderIcon className="h-4 w-4 text-brand-gold" gender={item.gender} />
-                {item.label}
-              </Link>
-            ))}
           </div>
         </div>
 

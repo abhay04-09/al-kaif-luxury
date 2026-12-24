@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getStoreCategories, getStoreProducts } from "@/lib/product-service";
+import { gendersOf } from "@/lib/gender";
 
 export const dynamic = "force-dynamic";
 
@@ -19,11 +20,11 @@ export async function GET() {
         name: category.name === "Fine Jewellery" ? "Artificial Jewellery" : category.name,
         count: pieces.length,
         children: (category.children ?? [])
-          .map((child) => ({
-            id: child.id,
-            name: child.name,
-            count: pieces.filter((product) => product.subcategory === child.id).length
-          }))
+          .map((child) => {
+            const inside = pieces.filter((product) => product.subcategory === child.id);
+            // Who the category's pieces are for, for the figures beside its name.
+            return { id: child.id, name: child.name, count: inside.length, genders: gendersOf(inside) };
+          })
           .filter((child) => child.count > 0)
       };
     })

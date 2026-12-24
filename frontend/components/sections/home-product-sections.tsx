@@ -3,6 +3,8 @@ import { ArrowRight } from "lucide-react";
 import { ProductCard } from "@/components/products/product-card";
 import { ComboCard } from "@/components/sections/combo-offers-section";
 import { pickSets } from "@/lib/home-collections";
+import { gendersOf, type Gender } from "@/lib/gender";
+import { GenderFigures } from "@/components/brand/gender-icon";
 import type { ApiCategory } from "@/lib/api";
 import type { Combo, Product } from "@/types/product";
 
@@ -28,17 +30,21 @@ const gridClass = "grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 lg:gap-6";
 function Section({
   title,
   href,
+  genders = [],
   children
 }: {
   title: string;
+  /** Who the section's pieces are for, drawn as figures beside the title. */
+  genders?: Gender[];
   /** Left out when everything is already on show. */
   href?: string;
   children: React.ReactNode;
 }) {
   return (
     <section aria-label={title} className="min-w-0">
-      <h2 className="text-center font-serif text-2xl font-bold uppercase tracking-wider text-brand-text sm:text-3xl">
+      <h2 className="flex items-center justify-center gap-3 text-center font-serif text-2xl font-bold uppercase tracking-wider text-brand-text sm:text-3xl">
         {title}
+        <GenderFigures className="h-6 w-6 sm:h-7 sm:w-7" genders={genders} />
       </h2>
       <div className="mt-6 sm:mt-8">{children}</div>
       {href && (
@@ -102,6 +108,7 @@ export function HomeProductSections({ allProducts, categories, combos }: HomePro
           <Section
             key={section.key}
             title={section.title}
+            genders={gendersOf(section.products)}
             href={section.products.length > PER_SECTION ? section.href : undefined}
           >
             <Pieces products={section.products} />

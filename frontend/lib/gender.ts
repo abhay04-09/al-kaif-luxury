@@ -16,6 +16,12 @@ export function isGender(value: string | undefined | null): value is Gender {
   return value === "women" || value === "men" || value === "kids";
 }
 
+/** Who a set of pieces is for, women first; empty for no pieces. */
+export function gendersOf(products: { name: string }[]): Gender[] {
+  const found = new Set(products.map((product) => genderOf(product.name)));
+  return GENDERS.map((item) => item.id).filter((id) => found.has(id));
+}
+
 export function genderOf(name: string): Gender {
   const upper = name.toUpperCase();
   if (/\b(KIDS?|CHILD|CHILDREN|BOYS?|GIRLS?)\b/.test(upper)) return "kids";
