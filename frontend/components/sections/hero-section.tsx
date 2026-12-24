@@ -22,7 +22,7 @@ const banners: {
     // First slide: the customer-trust banner, linking to the reviews page.
     id: "customer-trust",
     image: "/banners/customer-trust.webp",
-    alt: "AL-KAIF Jewellery by Ebazaar4u — customer reviews",
+    alt: "AL-KAIF Jewellery by Ebazaar4u — gold-tone necklace, jhumkas and bangles",
     href: "/reviews"
   },
   {
