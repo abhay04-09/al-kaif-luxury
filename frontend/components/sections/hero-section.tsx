@@ -36,6 +36,14 @@ const banners: {
     image: "/banners/timeless-mangalsutra.webp",
     alt: "Timeless Mangalsutra — a symbol of love, a bond forever",
     href: "/category/mangalsutra"
+  },
+  {
+    // Made from the 2 : 1 original at the same 1600 x 900 as the others: the
+    // picture is kept whole and the background is carried on above and below.
+    id: "customer-reviews",
+    image: "/banners/customer-reviews.webp",
+    alt: "Customer Reviews — real people, real experiences at AL-KAIF",
+    href: "/reviews"
   }
 ];
 
