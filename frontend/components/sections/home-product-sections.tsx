@@ -30,7 +30,7 @@ const gridClass = "grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 lg:gap-6";
 function Section({
   title,
   href,
-  genders = [],
+  genders,
   children
 }: {
   title: string;
@@ -44,7 +44,7 @@ function Section({
     <section aria-label={title} className="min-w-0">
       <h2 className="flex items-center justify-center gap-3 text-center font-serif text-2xl font-bold uppercase tracking-wider text-brand-text sm:text-3xl">
         {title}
-        <GenderFigures className="h-6 w-6 sm:h-7 sm:w-7" genders={genders} />
+        {genders ? <GenderFigures className="h-6 w-5 sm:h-7 sm:w-6" genders={genders} /> : null}
       </h2>
       <div className="mt-6 sm:mt-8">{children}</div>
       {href && (

@@ -1,9 +1,26 @@
 import { GENDERS, type Gender } from "@/lib/gender";
 
 /** A small standing figure, like a signboard: a woman in a dress, a man, or a child. */
-export function GenderIcon({ gender, className = "h-4 w-4" }: { gender: Gender; className?: string }) {
+export function GenderIcon({
+  gender,
+  className = "h-4 w-4",
+  hollow = false
+}: {
+  gender: Gender;
+  className?: string;
+  /** Drawn as an empty outline: nothing in the category for this person yet. */
+  hollow?: boolean;
+}) {
   return (
-    <svg aria-hidden="true" className={className} fill="currentColor" viewBox="0 0 24 24">
+    <svg
+      aria-hidden="true"
+      className={className}
+      fill={hollow ? "none" : "currentColor"}
+      stroke={hollow ? "currentColor" : "none"}
+      strokeLinejoin="round"
+      strokeWidth={hollow ? 1.3 : 0}
+      viewBox="0 0 24 24"
+    >
       {gender === "women" ? (
         <>
           <circle cx="12" cy="3.6" r="2.6" />
@@ -24,16 +41,22 @@ export function GenderIcon({ gender, className = "h-4 w-4" }: { gender: Gender; 
   );
 }
 
-/** The figures for whoever a category's pieces are for, read out as "For women and men". */
+/**
+ * Women, men and kids, always all three and always in that order. A figure is
+ * filled when the category holds pieces for that person, and left as an empty
+ * outline when it does not. Read out as "For women and men".
+ */
 export function GenderFigures({ genders, className = "h-4 w-4" }: { genders: Gender[]; className?: string }) {
-  if (genders.length === 0) return null;
   const words = GENDERS.filter((item) => genders.includes(item.id)).map((item) => item.label.toLowerCase());
   return (
-    <span className="inline-flex shrink-0 items-center gap-0.5 text-brand-gold" title={`For ${words.join(" and ")}`}>
-      {GENDERS.filter((item) => genders.includes(item.id)).map((item) => (
-        <GenderIcon className={className} gender={item.id} key={item.id} />
+    <span
+      className="inline-flex shrink-0 items-center text-brand-gold"
+      title={words.length ? `For ${words.join(" and ")}` : undefined}
+    >
+      {GENDERS.map((item) => (
+        <GenderIcon className={className} gender={item.id} hollow={!genders.includes(item.id)} key={item.id} />
       ))}
-      <span className="sr-only">For {words.join(" and ")}</span>
+      {words.length ? <span className="sr-only">For {words.join(" and ")}</span> : null}
     </span>
   );
 }
