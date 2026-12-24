@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
 import { useSession } from "@/components/auth/session-provider";
 
 // Where the shop's admin panel lives, for the editor-only link below.
@@ -137,6 +139,24 @@ export function ProductColourSwitch({
               <span className="text-gold-light">In stock</span>
             )}
           </p>
+
+          {/* The shop's reviews page, on every piece. Drawn at 1092 x 291
+              (3.75 : 1) and stored at twice that, so it stays sharp on phones;
+              it spans the column on any screen, and keeps its shape. */}
+          <Link
+            aria-label="Customer reviews — real people, real experiences. Read them"
+            className="mt-6 block overflow-hidden rounded-sm border border-brand-border shadow-sm transition duration-200 hover:border-brand-gold hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold"
+            href="/reviews"
+          >
+            <Image
+              alt="AL-KAIF customer reviews — real people, real experiences"
+              className="h-auto w-full"
+              height={582}
+              sizes="(min-width: 1024px) 560px, 100vw"
+              src="/banners/customer-reviews-wide.webp"
+              width={2184}
+            />
+          </Link>
         </div>
       </section>
       <StickyBuyBar product={product} watchId="buy-buttons" />
