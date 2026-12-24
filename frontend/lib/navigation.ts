@@ -15,3 +15,9 @@ export const primaryNavigation: NavItem[] = [
   { label: "Combo Sets", href: "/products?collection=sets" },
   { label: "Combo Offers", href: "/combos" }
 ];
+
+/** Shop by who it is for, beside the categories. Kids returns once kids' pieces are listed. */
+export const genderNavigation = [
+  { gender: "women", label: "Women", href: "/products?for=women" },
+  { gender: "men", label: "Men", href: "/products?for=men" }
+] as const;

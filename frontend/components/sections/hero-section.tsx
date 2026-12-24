@@ -19,6 +19,13 @@ const banners: {
   href: string;
 }[] = [
   {
+    // First slide: the customer-trust banner, linking to the reviews page.
+    id: "customer-trust",
+    image: "/banners/customer-trust.webp",
+    alt: "AL-KAIF Jewellery by Ebazaar4u — customer reviews",
+    href: "/reviews"
+  },
+  {
     id: "earring-edit",
     image: "/banners/elegance-in-every-detail.webp",
     alt: "The Earring Edit — Elegance in every detail",
