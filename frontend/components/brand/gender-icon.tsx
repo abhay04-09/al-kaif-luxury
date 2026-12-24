@@ -40,17 +40,20 @@ export function GenderIcon({
 
 /**
  * Women, men and kids, always all three and always in that order. A figure is
- * solid when the category holds pieces for that person, and pale when it does not. Read out as "For women and men".
+ * drawn alike, each in a square; the read-out names only who the pieces are for. Read out as "For women and men".
  */
 export function GenderFigures({ genders, className = "h-4 w-4" }: { genders: Gender[]; className?: string }) {
   const words = GENDERS.filter((item) => genders.includes(item.id)).map((item) => item.label.toLowerCase());
   return (
     <span
-      className="inline-flex shrink-0 items-center text-brand-gold"
+      className="inline-flex shrink-0 items-center gap-0.5 text-brand-gold"
       title={words.length ? `For ${words.join(" and ")}` : undefined}
     >
+      {/* All three alike, each in its own square, as the shop asked. */}
       {GENDERS.map((item) => (
-        <GenderIcon className={className} gender={item.id} faded={!genders.includes(item.id)} key={item.id} />
+        <span className="grid place-items-center border border-brand-gold p-px" key={item.id}>
+          <GenderIcon className={className} gender={item.id} />
+        </span>
       ))}
       {words.length ? <span className="sr-only">For {words.join(" and ")}</span> : null}
     </span>
