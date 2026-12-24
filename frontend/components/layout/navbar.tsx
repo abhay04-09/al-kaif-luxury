@@ -208,7 +208,7 @@ export function Navbar() {
 
           {/* Desktop Navigation Links */}
           <div
-            className={`hidden shrink-0 items-center gap-5 transition-opacity duration-200 xl:flex h-full ${
+            className={`hidden shrink-0 items-center gap-3 2xl:gap-5 transition-opacity duration-200 xl:flex h-full ${
               isSearchOpen ? "pointer-events-none opacity-0" : ""
             }`}
           >
@@ -220,13 +220,15 @@ export function Navbar() {
               return (
                 <div key={item.label} className="relative group flex h-full items-center">
                   <Link
-                    className="inline-flex items-center gap-1 whitespace-nowrap text-xs uppercase tracking-wider text-brand-text transition hover:text-brand-gold font-semibold"
+                    className="inline-flex items-center gap-1 whitespace-nowrap text-xs uppercase tracking-wide 2xl:tracking-wider text-brand-text transition hover:text-brand-gold font-semibold"
                     href={item.href}
                   >
                     {item.label}
                     {/* Only a category gets figures; Combo Sets and Combo Offers do not. */}
                     {categoryId && categoryGenders[categoryId] ? (
-                      <GenderFigures className="h-3.5 w-3" genders={categoryGenders[categoryId]} />
+                      <span className="ml-0.5">
+                        <GenderFigures className="h-3 w-2.5" genders={categoryGenders[categoryId]} />
+                      </span>
                     ) : null}
                     {badge ? (
                       <span className="offer-badge absolute left-1/2 top-2 -translate-x-1/2">{badge}</span>

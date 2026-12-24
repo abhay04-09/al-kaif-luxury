@@ -42,10 +42,16 @@ function Section({
 }) {
   return (
     <section aria-label={title} className="min-w-0">
-      <h2 className="flex items-center justify-center gap-3 text-center font-serif text-2xl font-bold uppercase tracking-wider text-brand-text sm:text-3xl">
-        {title}
-        {genders ? <GenderFigures className="h-6 w-5 sm:h-7 sm:w-6" genders={genders} /> : null}
-      </h2>
+      {/* The name in the middle, the figures at the right end of the same row. */}
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+        <span aria-hidden="true" />
+        <h2 className="text-center font-serif text-2xl font-bold uppercase tracking-wider text-brand-text sm:text-3xl">
+          {title}
+        </h2>
+        <div className="flex justify-end">
+          {genders ? <GenderFigures className="h-5 w-4 sm:h-6 sm:w-5" genders={genders} /> : null}
+        </div>
+      </div>
       <div className="mt-6 sm:mt-8">{children}</div>
       {href && (
         <div className="mt-8 flex justify-center">
