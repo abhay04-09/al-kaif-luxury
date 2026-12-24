@@ -46,8 +46,12 @@ export const legal = {
 
   paymentGateway: "Razorpay",
 
-  /** Hours from delivery within which damage, a wrong item or a missing item must be reported. */
-  claimWindowHours: 24,
+  /**
+   * Days from delivery within which a damaged or wrong piece, a missing piece or
+   * a size issue must be reported for a replacement or exchange. Set by the shop,
+   * December 2026, to match the "7 Days Replacement and Exchange" on product pages.
+   */
+  claimWindowDays: 7,
   /** Business days to dispatch an order. */
   dispatchDays: "1–2",
   /** Business days in transit after dispatch, across India. */
