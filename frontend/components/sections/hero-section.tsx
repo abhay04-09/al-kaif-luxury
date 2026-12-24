@@ -8,10 +8,9 @@ import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 // The home page banners. To change one, drop the image in public/banners and
 // edit this list; the whole banner is a link to `href`.
 //
-// Sizes follow the reference site: `image` is the wide desktop banner, about
-// 1440 x 555 px (roughly 2.6 : 1). `mobileImage` is optional, a portrait picture
-// about 780 x 1040 px (3 : 4) shown on phones; a banner without one keeps its
-// wide picture on a phone, so nothing is ever cropped badly.
+// `image` is the banner for every screen: 1600 x 900 px (16 : 9), shown whole on
+// phones and desktops alike, so keep it that shape. `mobileImage` is optional, a
+// portrait picture about 780 x 1040 px (3 : 4) shown on phones instead.
 const banners: {
   id: string;
   image: string;
@@ -36,6 +35,14 @@ const banners: {
     image: "/banners/timeless-mangalsutra.webp",
     alt: "Timeless Mangalsutra — a symbol of love, a bond forever",
     href: "/category/mangalsutra"
+  },
+  {
+    // Made from the 2 : 1 original at the same 1600 x 900 as the others: the
+    // picture is kept whole and the background is carried on above and below.
+    id: "customer-reviews",
+    image: "/banners/customer-reviews.webp",
+    alt: "Customer Reviews — real people, real experiences at AL-KAIF",
+    href: "/reviews"
   }
 ];
 
@@ -103,17 +110,31 @@ export function HeroSection() {
             key={banner.id}
             href={banner.href}
             aria-label={banner.alt}
-            className={`relative w-full shrink-0 snap-center md:aspect-[1440/555] ${
+            // The banners are drawn at 16 : 9, so the slot is 16 : 9 too and the
+            // whole picture shows — logo, text, badges and button — on every
+            // screen. On a wide, short screen the slot stops at the height of
+            // the window (less the announcement strip and header, about 7.5rem) instead of running below it; the
+            // picture then sits whole in the middle, and a blurred copy of it
+            // fills the sides, so nothing is cut and there are no bare bars.
+            className={`relative w-full shrink-0 snap-center overflow-hidden bg-brand-bg md:aspect-video md:max-h-[calc(100svh-7.5rem)] ${
               banner.mobileImage ? "aspect-[3/4]" : "aspect-video"
             }`}
           >
+            <Image
+              src={banner.image}
+              alt=""
+              aria-hidden
+              fill
+              sizes="100vw"
+              className={`scale-110 object-cover blur-2xl ${banner.mobileImage ? "hidden md:block" : ""}`}
+            />
             <Image
               src={banner.image}
               alt={banner.alt}
               fill
               priority={index === 0}
               sizes="100vw"
-              className={`object-cover ${banner.mobileImage ? "hidden md:block" : ""}`}
+              className={`object-contain ${banner.mobileImage ? "hidden md:block" : ""}`}
             />
             {banner.mobileImage ? (
               <Image
