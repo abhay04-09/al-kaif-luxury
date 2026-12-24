@@ -12,7 +12,8 @@ import {
   Heart, 
   ChevronDown
 } from "lucide-react";
-import { primaryNavigation } from "@/lib/navigation";
+import { genderNavigation, primaryNavigation } from "@/lib/navigation";
+import { GenderIcon } from "@/components/brand/gender-icon";
 import { AlKaifMark } from "@/components/brand/al-kaif-mark";
 import { useSession } from "@/components/auth/session-provider";
 import { useCartCount } from "@/lib/use-cart-count";
@@ -241,6 +242,19 @@ export function Navbar() {
                 </div>
               );
             })}
+
+            {/* Shop by who it is for: Women and Men, with their signs. */}
+            <span aria-hidden="true" className="h-5 w-px bg-brand-border" />
+            {genderNavigation.map((item) => (
+              <Link
+                className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold uppercase tracking-wider text-brand-text transition hover:text-brand-gold"
+                href={item.href}
+                key={item.gender}
+              >
+                <GenderIcon className="h-4 w-4 text-brand-gold" gender={item.gender} />
+                {item.label}
+              </Link>
+            ))}
           </div>
         </div>
 

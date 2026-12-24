@@ -12,6 +12,7 @@ import {
 import type { ProductCategory } from "@/types/product";
 import type { Metadata } from "next";
 import { SITE_NAME } from "@/lib/site";
+import { GENDERS, genderOf, isGender, type Gender } from "@/lib/gender";
 
 /** What a listing is asked to show; from the address of /products or /category/<id>. */
 export type ListingParams = {
@@ -24,7 +25,16 @@ export type ListingParams = {
   sort?: string;
   availability?: string;
   page?: string;
+  /** Who the pieces are for: women, men or kids (read from the name, see lib/gender). */
+  for?: string;
 };
+
+/** "Jewellery for Men", or a heading narrowed to one gender. */
+function forHeading(heading: string, gender: Gender | null): string {
+  if (!gender) return heading;
+  const label = GENDERS.find((item) => item.id === gender)!.label;
+  return heading === "AL-KAIF Jewellery Collection" ? `Jewellery for ${label}` : `${heading} for ${label}`;
+}
 
 /**
  * The one address of a listing. A category (or one of its types) has its own
@@ -86,22 +96,26 @@ function FilterBox({ title, links }: { title: string; links: FilterLink[] }) {
  */
 export async function listingMetadata(params: ListingParams): Promise<Metadata> {
   const { category, subcategory, search, query, collection, page } = params;
+  const gender = isGender(params.for) ? params.for : null;
   const categories = await getStoreCategories();
   const group = category ? categories.find((item) => item.id === category) : undefined;
   const child = group && subcategory
     ? group.children?.find((item) => item.id === subcategory)
     : undefined;
   const homeCollection = isHomeCollection(collection) ? collection : null;
-  const heading =
+  const plainHeading =
     child?.name ?? group?.name ?? (homeCollection ? HOME_COLLECTION_TITLES[homeCollection] : null);
+  const heading = gender
+    ? forHeading(plainHeading && plainHeading !== "Fine Jewellery" ? plainHeading : "AL-KAIF Jewellery Collection", gender)
+    : plainHeading;
 
   const own = child ?? group;
-  const title = own?.seoTitle
+  const title = own?.seoTitle && !gender
     ? own.seoTitle
     : heading
     ? `${heading} | ${SITE_NAME} Artificial Jewellery`
     : `Shop All Jewellery | ${SITE_NAME}`;
-  const description = own?.seoDescription
+  const description = own?.seoDescription && !gender
     ? own.seoDescription
     : heading
     ? `Shop ${heading.toLowerCase()} at ${SITE_NAME}. Browse handcrafted artificial jewellery online with delivery across India.`
@@ -112,6 +126,7 @@ export async function listingMetadata(params: ListingParams): Promise<Metadata> 
     category: group?.id,
     subcategory: group && child ? child.id : undefined,
     collection: homeCollection ?? undefined,
+    for: gender ?? undefined,
     page: Number.isInteger(pageNumber) && pageNumber > 1 ? String(pageNumber) : undefined
   });
 
@@ -129,6 +144,7 @@ export async function ProductListing({ params }: { params: ListingParams }) {
   // "View all" on the home page: the pieces one of its boxes was drawn from.
   const homeCollection = isHomeCollection(collection) ? collection : null;
   const keyword = (search || query || "").toLowerCase().trim();
+  const gender = isGender(params.for) ? params.for : null;
 
   const isFiltered = Boolean(category || subcategory || tier);
   const [allProducts, categories, tiers, wholeShop] = await Promise.all([
@@ -169,7 +185,11 @@ export async function ProductListing({ params }: { params: ListingParams }) {
         return name.includes(keyword) || desc.includes(keyword) || details.includes(keyword) || cat.includes(keyword);
       })
     : allProducts;
-  const shownProducts = homeCollection ? pickHomeCollection(homeCollection, visibleProducts) : visibleProducts;
+  const collected = homeCollection ? pickHomeCollection(homeCollection, visibleProducts) : visibleProducts;
+  // How many of what is on show are for each gender, before narrowing to one.
+  const genderCounts = { women: 0, men: 0, kids: 0 };
+  for (const product of collected) genderCounts[genderOf(product.name)]++;
+  const shownProducts = gender ? collected.filter((product) => genderOf(product.name) === gender) : collected;
 
   // A band with nothing in it is left out rather than offered: a "Premium"
   // button that always opens an empty page reads as a broken shop. When the
@@ -198,6 +218,7 @@ export async function ProductListing({ params }: { params: ListingParams }) {
   else if (activeSubcategory) heading = activeSubcategory.name;
   else if (homeCollection) heading = HOME_COLLECTION_TITLES[homeCollection];
   else if (activeCategory?.name) heading = activeCategory.name === "Fine Jewellery" ? "AL-KAIF Jewellery Collection" : activeCategory.name;
+  heading = forHeading(heading, gender);
 
   // ── Filters, order and pages ────────────────────────────────────────────
   // With a single category on the shop its types are always on offer, whether
@@ -205,7 +226,9 @@ export async function ProductListing({ params }: { params: ListingParams }) {
   const filterCategory = activeCategory ?? (stockedCategories.length === 1 ? stockedCategories[0] : undefined);
   const universe = wholeShop ?? allProducts;
 
-  const sortKey = SORTS.some((option) => option.value === sort) ? (sort as string) : "newest";
+  // A women's or men's page lists its pieces by name unless asked otherwise.
+  const defaultSort = gender ? "name" : "newest";
+  const sortKey = SORTS.some((option) => option.value === sort) ? (sort as string) : defaultSort;
   const inStockOnly = availability === "in";
 
   let listed = inStockOnly ? shownProducts.filter((product) => product.inStock) : shownProducts;
@@ -225,8 +248,9 @@ export async function ProductListing({ params }: { params: ListingParams }) {
       tier,
       collection,
       search: search || query || undefined,
-      sort: sortKey === "newest" ? undefined : sortKey,
+      sort: sortKey === defaultSort ? undefined : sortKey,
       availability: inStockOnly ? "in" : undefined,
+      for: gender ?? undefined,
       ...patch
     };
     return listingHref(next);
@@ -244,8 +268,12 @@ export async function ProductListing({ params }: { params: ListingParams }) {
             label: sub.name,
             href: link({ category: filterCategory.id, subcategory: sub.id }),
             active: subcategory === sub.id,
+            // On a women's or men's page, only that gender's pieces count.
             count: universe.filter(
-              (product) => product.category === filterCategory.id && product.subcategory === sub.id
+              (product) =>
+                product.category === filterCategory.id &&
+                product.subcategory === sub.id &&
+                (!gender || genderOf(product.name) === gender)
             ).length
           }))
           .filter((item) => item.count > 0 || item.active)
@@ -264,6 +292,16 @@ export async function ProductListing({ params }: { params: ListingParams }) {
         ]
       : [];
 
+  const genderLinks: FilterLink[] = [
+    { label: "All", href: link({ for: undefined, sort: undefined, page: undefined }), active: !gender },
+    ...GENDERS.map((item) => ({
+      label: item.label,
+      href: link({ for: item.id, sort: undefined, page: undefined }),
+      active: gender === item.id,
+      count: genderCounts[item.id]
+    })).filter((item) => item.count > 0 || item.active)
+  ];
+
   const availabilityLinks: FilterLink[] = [
     { label: "All", href: link({ availability: undefined }), active: !inStockOnly },
     { label: "In stock", href: link({ availability: "in" }), active: inStockOnly }
@@ -271,6 +309,7 @@ export async function ProductListing({ params }: { params: ListingParams }) {
 
   const filters = (
     <>
+      {genderLinks.length > 2 ? <FilterBox links={genderLinks} title="Shop for" /> : null}
       <FilterBox links={typeLinks} title="Category" />
       <FilterBox links={classLinks} title="Price class" />
       <FilterBox links={availabilityLinks} title="Availability" />
@@ -286,7 +325,7 @@ export async function ProductListing({ params }: { params: ListingParams }) {
     : null;
 
   const sortHrefs = Object.fromEntries(
-    SORTS.map((option) => [option.value, link({ sort: option.value === "newest" ? undefined : option.value })])
+    SORTS.map((option) => [option.value, link({ sort: option.value === defaultSort ? undefined : option.value })])
   );
 
   return (

@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { MapPin, X } from "lucide-react";
 import { AlKaifMark } from "@/components/brand/al-kaif-mark";
+import { genderNavigation } from "@/lib/navigation";
+import { GenderIcon } from "@/components/brand/gender-icon";
 
 type MenuGroup = {
   id: string;
@@ -87,6 +89,21 @@ export function MobileMenu({ open, onClose, isAdmin, isLoggedIn }: MobileMenuPro
       </div>
 
       <div className="flex-1 overflow-y-auto overscroll-contain px-5 pb-10">
+        {/* Shop by who it is for. */}
+        <div className="flex gap-3 border-b border-brand-border py-4">
+          {genderNavigation.map((item) => (
+            <Link
+              className="inline-flex flex-1 items-center justify-center gap-2 rounded-full border border-brand-border px-4 py-2.5 text-sm font-semibold uppercase tracking-wider text-brand-text transition hover:border-brand-gold hover:text-brand-gold"
+              href={item.href}
+              key={item.gender}
+              onClick={onClose}
+            >
+              <GenderIcon className="h-4 w-4 text-brand-gold" gender={item.gender} />
+              {item.label}
+            </Link>
+          ))}
+        </div>
+
         {groups?.flatMap((group) =>
           group.children.map((child) => (
             <Link
