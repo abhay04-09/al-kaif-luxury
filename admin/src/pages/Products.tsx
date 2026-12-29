@@ -425,7 +425,7 @@ export const ProductsPage: React.FC<{
     setColourRows([]);
     setForm({ ...p, secondaryImages: p.secondaryImages ?? [] });
     setMoreOpen(Boolean(
-      p.colourName || p.colourGroup || (p.sizes ?? []).length ||
+      p.colourName || p.colourGroup ||
       p.specifications?.dimensions?.length || p.specifications?.dimensions?.height || p.specifications?.dimensions?.width ||
       p.seoTitle || p.seoDescription || p.seoKeywords
     ));
@@ -1336,6 +1336,53 @@ export const ProductsPage: React.FC<{
                 tier={tierOf(Number(form.priceINR) || 0, tiers)}
               />
 
+              {/* Sizes: in the main form, not under More details, so it is always in sight. */}
+              <div>
+                <label className="text-[#996515] block mb-1">SIZE OPTIONS</label>
+                <div className="flex flex-wrap items-center gap-2">
+                  {(form.sizes ?? []).map((size, i) => (
+                    <span
+                      key={`${size}-${i}`}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#B8860B]/15 border border-[#B8860B]/50 text-[#B8860B] rounded-xs"
+                    >
+                      {size}
+                      <button
+                        type="button"
+                        title={`Remove size ${size}`}
+                        onClick={() => setForm(f => ({ ...f, sizes: (f.sizes ?? []).filter((_, j) => j !== i) }))}
+                        className="text-[#996515] hover:text-red-700"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ))}
+                  <input
+                    type="text"
+                    value={sizeInput}
+                    onChange={e => setSizeInput(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' || e.key === ',') {
+                        e.preventDefault();
+                        addSize();
+                      }
+                    }}
+                    placeholder="Type a size and press Enter"
+                    className="flex-1 min-w-44 bg-[#FBF9F5] border border-[#EAE5D9] p-2.5 rounded-xs focus:border-[#B8860B] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={addSize}
+                    className="px-3 py-2.5 border border-[#B8860B]/60 text-[#996515] hover:text-[#B8860B] hover:border-[#B8860B] rounded-xs uppercase tracking-wider text-[10px]"
+                  >
+                    Add
+                  </button>
+                </div>
+                <p className="mt-1.5 text-[10px] text-[#6B7280]">
+                  Customers pick one of these on the product page, and their choice appears on the order.
+                  Leave empty if the piece has no sizes.
+                </p>
+              </div>
+
               {/* Quantity. Two different things that both get called that:
                   how many are on the shelf, and what is in each box. */}
               <div className="grid grid-cols-2 gap-4">
@@ -1514,7 +1561,7 @@ export const ProductsPage: React.FC<{
                   <span className="uppercase tracking-wider">
                     More details
                     <span className="ml-2 normal-case tracking-normal text-[10px] text-[#6B7280]">
-                      colour, sizes, measurements, Google listing. Optional.
+                      colour, measurements, Google listing. Optional.
                     </span>
                   </span>
                   <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${moreOpen ? 'rotate-180' : ''}`} />
@@ -1614,53 +1661,6 @@ export const ProductsPage: React.FC<{
                 </div>
               </div>
               )}
-
-              {/* Sizes */}
-              <div>
-                <label className="text-[#996515] block mb-1">SIZE OPTIONS</label>
-                <div className="flex flex-wrap items-center gap-2">
-                  {(form.sizes ?? []).map((size, i) => (
-                    <span
-                      key={`${size}-${i}`}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#B8860B]/15 border border-[#B8860B]/50 text-[#B8860B] rounded-xs"
-                    >
-                      {size}
-                      <button
-                        type="button"
-                        title={`Remove size ${size}`}
-                        onClick={() => setForm(f => ({ ...f, sizes: (f.sizes ?? []).filter((_, j) => j !== i) }))}
-                        className="text-[#996515] hover:text-red-700"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </span>
-                  ))}
-                  <input
-                    type="text"
-                    value={sizeInput}
-                    onChange={e => setSizeInput(e.target.value)}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter' || e.key === ',') {
-                        e.preventDefault();
-                        addSize();
-                      }
-                    }}
-                    placeholder="Type a size and press Enter"
-                    className="flex-1 min-w-44 bg-[#FBF9F5] border border-[#EAE5D9] p-2.5 rounded-xs focus:border-[#B8860B] focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={addSize}
-                    className="px-3 py-2.5 border border-[#B8860B]/60 text-[#996515] hover:text-[#B8860B] hover:border-[#B8860B] rounded-xs uppercase tracking-wider text-[10px]"
-                  >
-                    Add
-                  </button>
-                </div>
-                <p className="mt-1.5 text-[10px] text-[#6B7280]">
-                  Customers pick one of these on the product page, and their choice appears on the order.
-                  Leave empty if the piece has no sizes.
-                </p>
-              </div>
 
               {/* Measurements */}
               <div>
